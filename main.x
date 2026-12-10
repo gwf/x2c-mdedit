@@ -1,4 +1,4 @@
-import "x2cui" with AppExit;
+import "x2cui" with AppExit, AppExitSupport;
 #include "app.x"
 #include "tests.x"
 #include "model-tests.x"
@@ -53,7 +53,11 @@ int main(int argc, char **argv) {
     theme: dark ? CUI_THEME_DARK : CUI_THEME_LIGHT, follow_system_theme: !dark);
   app.set_title_visible(false);
   state.window = app;
-  auto AppExit exit = AppExit.new(app);
+  // x2cui handles deferred close and quit on macOS and in browsers. Other
+  // native hosts close the window directly, without an unsaved-changes prompt.
+  AppExitSupport exit_support = app.exit_support();
+  auto AppExit exit = exit_support.window_close || exit_support.unsaved_notification
+    ? AppExit.new(app) : NULL;
   state.exit = exit;
   MdInput input = auto MdInput.new(app.ui());
   input.needs_reconcile = md_reconcile;
