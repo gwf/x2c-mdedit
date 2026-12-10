@@ -72,7 +72,3 @@ make dist
 ### Publish the hosted editor
 
 Build `make native-dist` from the release tag on both platforms. Gather both packages in one directory. Run `tools/stage-site <release-tag> /path/to/gwf.github.io --downloads <package-directory>` to stage the editor under `apps/mdedit/` and the native packages under `downloads/mdedit/`. Review and publish both directories together. After GitHub Pages deploys, run `node tests/site.cjs https://flake.org/apps/mdedit/` to verify the public editor.
-
-## Origin
-
-This repository started from the `md-editor`, `md-edit-host`, and `packages/md_edit` directories of gwf/x2c-ux at revision `2a12e19accfd91ab2db6bf7c79d89727bfc3a650`, tagged `mdedit-baseline` in both repositories.
