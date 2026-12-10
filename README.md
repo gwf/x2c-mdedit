@@ -17,7 +17,7 @@ The file underneath always stays plain Markdown. The app adds a sidebar for note
 ## Run a download
 
 - **Mac.** Unzip the download and open `MDEdit.app`. This Apple Silicon build requires macOS 27.2 or later and is ad hoc signed. It has no Apple notarization. If macOS blocks the first launch, use System Settings → Privacy & Security → Open Anyway.
-- **Linux.** On Ubuntu 24.04 x86-64, run `sudo apt install ./mdedit-linux-amd64.deb` to install the app and its dependencies. Start **MDEdit** from the app menu or run `mdedit` in a terminal. The app uses X11 and can run under XWayland.
+- **Linux.** On Ubuntu 24.04 x86-64, run `sudo apt install ./mdedit-linux-amd64.deb` to install the app and its dependencies. Start **MDEdit** from the app menu or run `mdedit` in a terminal. The app uses X11 and can run under XWayland. On Linux, closing the window does not yet ask about unsaved changes, so save with Ctrl-S first.
 - **Browser.** To run the web package locally, unzip `mdedit-web.zip` and run `python3 serve.py --open` in the extracted directory.
 
 The native app keeps its notes in `~/Documents/MDEdit` and creates the folder if it is missing. To edit another file, pass its path: `mdedit notes.md`. Browser notes live in IndexedDB for the current browser profile and site. Notes saved on one site are not visible on another.
