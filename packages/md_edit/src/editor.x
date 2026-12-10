@@ -264,7 +264,7 @@ MdEditor MdEditor.new(void) {
 void MdEditor.close(MdEditor e) {
   if (!e) return;
   e.ownership(false);
-  clear_clipboard(e);
+  clear_clipboard(e.clipboard);
   e.document.close();
   xfree(e.layout.positions);
   xfree(e.layout.lines);
@@ -721,44 +721,51 @@ void MdEditor.scroll_to(MdEditor e, Ui ui, float y) {
   ui.id (e.id) ui.scroll_to("document-scroll", fmaxf(0, y));
   ui.request_redraw();
 }
-static void clear_clipboard(MdEditor e) {
-  e.clipboard.fragment.close();
-  xfree(e.clipboard.markdown);
-  e.clipboard = (MdClipboard){0};
+static void clear_clipboard(MdClipboard &clip) {
+  clip.fragment.close();
+  xfree(clip.markdown);
+  clip = (MdClipboard){0};
 }
 
-static void remember_clipboard_markdown(MdEditor e, const char *text, int length) {
+static char *clipboard_markdown(MdEditor e, const char *text, int length) {
   char *copy = Scope.malloc_in(&e.document.storage, length + 1);
   if (length) memcpy(copy, text, length);
   copy[length] = 0;
-  e.clipboard.markdown = copy;
+  return copy;
 }
 
-static bool copy_selection(MdEditor e, Ui ui) {
+static bool copy_selection(MdEditor e, Ui ui, bool cut) {
   MdDocument d = e.document;
   int anchor = e.source_view ? d.source.anchor : d.anchor;
   int cursor = e.source_view ? d.source.cursor : d.cursor;
   if (anchor == cursor) return false;
   int start = anchor < cursor ? anchor : cursor;
   int end = anchor > cursor ? anchor : cursor;
-  clear_clipboard(e);
-  e.clipboard.whole_document = start == 0 &&
+  MdClipboard selection = {0};
+  selection.whole_document = start == 0 &&
     end == (e.source_view ? d.source.length : d.content.length);
   if (e.source_view) {
-    remember_clipboard_markdown(e, d.source.text + start, end - start);
+    selection.markdown = clipboard_markdown(e, d.source.text + start, end - start);
   } else {
-    e.clipboard.fragment = MdDocument.copy_fragment(d, start, end);
-    if (e.clipboard.whole_document)
-      remember_clipboard_markdown(e, d.source.text, d.source.length);
+    selection.fragment = MdDocument.copy_fragment(d, start, end);
+    if (selection.whole_document)
+      selection.markdown = clipboard_markdown(e, d.source.text, d.source.length);
     else {
-      MdDocument part = e.clipboard.fragment;
+      MdDocument part = selection.fragment;
       bool blocks = memchr(part.content.text, '\n', part.content.length) != NULL;
       Buffer out = auto Buffer.new();
       write_clipboard_markdown(part, out, blocks);
-      remember_clipboard_markdown(e, out.content.bytes, out.len());
+      selection.markdown = clipboard_markdown(e, out.content.bytes, out.len());
     }
   }
-  cui_set_clipboard_text(ui, e.clipboard.markdown);
+  if (cut) {
+    if (!cui_cut_clipboard_text(ui, selection.markdown)) {
+      clear_clipboard(selection);
+      return false;
+    }
+  } else cui_set_clipboard_text(ui, selection.markdown);
+  clear_clipboard(e.clipboard);
+  e.clipboard = selection;
   return true;
 }
 
@@ -789,7 +796,7 @@ static void paste_clipboard(MdEditor e, Ui ui) {
   const char *exported = clip.markdown;
   // CUI exposes only text. Use the retained formatting while that text matches.
   if (!clipboard_text_matches(text, exported)) {
-    clear_clipboard(e);
+    clear_clipboard(e.clipboard);
     clip = (MdClipboard){0};
   }
   if (!text || !*text) return;
@@ -989,7 +996,7 @@ static void kill_line(MdEditor e, Ui ui) {
   defer Pool.close();
   String killed = String.new_len(text + cursor, end - cursor);
   if (delete_range(e, cursor, end)) {
-    clear_clipboard(e);
+    clear_clipboard(e.clipboard);
     ui.set_clipboard_text(killed);
   }
 }
@@ -1125,9 +1132,9 @@ void MdEditor.command(MdEditor e, Ui ui, MdCommand c) {
       else e.select(0, d.content.length);
       e.reveal = false;
       break;
-    case <copy>: copy_selection(e, ui); break;
+    case <copy>: copy_selection(e, ui, false); break;
     case <cut>:
-      if (copy_selection(e, ui)) insert_text(e, "", false);
+      if (copy_selection(e, ui, true)) insert_text(e, "", false);
       break;
     case <paste>: paste_clipboard(e, ui); break;
     case <escape>:
@@ -1542,8 +1549,8 @@ static bool draw_copy_tool(MdEditor e, Ui ui) {
     color: recent ? CUI_COLOR_SUCCESS : CUI_COLOR_FOREGROUND);
   if (recent) ui.request_wakeup(e.copied_until - ui.time());
   if (!clicked) return false;
-  clear_clipboard(e);
-  remember_clipboard_markdown(e, e.document.source.text, e.document.source.length);
+  clear_clipboard(e.clipboard);
+  e.clipboard.markdown = clipboard_markdown(e, e.document.source.text, e.document.source.length);
   e.clipboard.whole_document = true;
   cui_set_clipboard_text(ui, e.clipboard.markdown);
   e.copied_until = ui.time() + 1.6;
