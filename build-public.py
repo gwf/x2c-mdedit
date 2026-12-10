@@ -28,6 +28,9 @@ MAIN = ['main.x', *COMMON, 'tests/tests.x', 'tests/model-tests.x', 'tests/source
         'tests/source-view-tests.x']
 TESTS = ['dispatch-tests', 'focus-tests', 'transition-tests', 'document-tests']
 MINIMUM_X2C = (0, 16, 3)
+# The native window checks drive Cocoa directly.
+NATIVE_WINDOW_TESTS = ('tests/native-tests.x' if sys.platform == 'darwin'
+                       else 'tests/native-tests-unsupported.x')
 
 
 def run(args, log):
@@ -241,7 +244,7 @@ def main():
     run(['make', '-C', EDITOR_PACKAGE, target, f'X2C={X2C}', f'PACKAGE_DIR={PACKAGES}',
          f'CUI_INCLUDE={INCLUDE}'], BUILD / f'md-edit-{target}.log')
     if args.action == 'build':
-        native('mdedit', [*MAIN, 'tests/native-tests.x'])
+        native('mdedit', [*MAIN, NATIVE_WINDOW_TESTS])
         native_receipt()
     elif args.action == 'undo-tests':
         native('undo-tests', ['tests/undo-tests.x'])
