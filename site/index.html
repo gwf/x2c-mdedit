@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141514">
+<meta name="description" content="Write Markdown in your browser and see it formatted as you type. Notes stay in this browser until you save them elsewhere.">
+<title>MDEdit — Markdown editor · flake.org</title>
+<link rel="canonical" href="https://flake.org/apps/mdedit/">
+<link rel="stylesheet" href="landing.css">
+<header class="wrap masthead">
+  <a class="wordmark" href="/">flake.org</a>
+</header>
+<main class="wrap">
+  <section aria-labelledby="title">
+    <div class="intro">
+      <h1 id="title">MDEdit</h1>
+      <p>A Markdown editor that formats as you type.<br>The file underneath stays plain Markdown.</p>
+    </div>
+    <div id="stage">
+      <iframe id="editor" src="app.html" title="MDEdit Markdown editor" allow="clipboard-read; clipboard-write"></iframe>
+      <button type="button" id="back-view"><span aria-hidden="true">←</span> Back to MDEdit</button>
+      <noscript>This editor requires JavaScript and WebAssembly.</noscript>
+    </div>
+    <div class="tools">
+      <p>Type to edit <span aria-hidden="true">·</span> Command-S or Ctrl-S saves the note in this browser</p>
+      <div class="actions">
+        <a id="open-view" href="?full"><span aria-hidden="true">⛶</span> Full page</a>
+      </div>
+    </div>
+  </section>
+  <section id="guide" aria-labelledby="guide-title">
+    <h2 id="guide-title" tabindex="-1">Quick guide</h2>
+    <div class="guide-grid">
+      <section><h3>Format as you write</h3><p>Type <code>##</code> and a space for a heading, or <code>-</code> and a space for a list. Select a word and press Command-B to make it bold.</p></section>
+      <section><h3>Find your notes</h3><p>The sidebar lists notes and folders. Open <strong>MDEdit Guide</strong> for every control and shortcut, and <strong>Markdown Sampler</strong> for each supported format.</p></section>
+      <section><h3>Keep your work</h3><p>Browser notes stay in this browser profile on this site. Install the native app to edit Markdown files in your own folders.</p></section>
+    </div>
+  </section>
+  <section id="install" aria-labelledby="install-title">
+    <h2 id="install-title">Install the native app</h2>
+    <div class="downloads">
+      <section>
+        <h3>Install on macOS</h3>
+        <a href="https://flake.org/downloads/mdedit/mdedit-macos-arm64.zip" download aria-describedby="mac-install"><strong>Download for Mac</strong><span>Apple Silicon · macOS 27.2+ · ZIP</span></a>
+        <ol class="install" id="mac-install">
+          <li>Unzip the download and double-click <code>MDEdit.app</code>.</li>
+          <li>If macOS says it can’t verify MDEdit, dismiss the alert. This build hasn’t been notarized by Apple.</li>
+          <li>In <strong>System Settings → Privacy &amp; Security</strong>, scroll to <strong>Security</strong>. Find MDEdit and click <strong>Open</strong> if shown. Choose <strong>Open Anyway</strong> and confirm.</li>
+        </ol>
+      </section>
+      <section>
+        <h3>Install on Ubuntu</h3>
+        <a href="https://flake.org/downloads/mdedit/mdedit-linux-amd64.deb" download aria-describedby="linux-install"><strong>Download for Linux</strong><span>Ubuntu 24.04 · x86-64 · DEB</span></a>
+        <ol class="install" id="linux-install">
+          <li>Open a terminal in the folder where you downloaded the package.</li>
+          <li>Run <code>sudo apt install ./mdedit-linux-amd64.deb</code> to install MDEdit and its dependencies.</li>
+          <li>In an X11 or XWayland session, start MDEdit from the app menu or run <code>mdedit</code> in the terminal.</li>
+        </ol>
+      </section>
+    </div>
+    <p class="library">The native app keeps notes in <code>Documents/MDEdit</code> in your home folder. To edit another file, pass its path: <code>mdedit notes.md</code>.</p>
+    <section class="source">
+      <h3>Get the source</h3>
+      <p>Browse the source in <a href="https://github.com/gwf/x2c-mdedit">gwf/x2c-mdedit on GitHub</a>.</p>
+    </section>
+  </section>
+</main>
+<footer class="wrap"><p>Made by <a href="/">GWF</a> with <a href="https://x2c-lang.dev/">x2c</a>.</p></footer>
+<script type="module" src="landing.js"></script>
+</html>
