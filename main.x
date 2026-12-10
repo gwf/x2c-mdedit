@@ -1,0 +1,81 @@
+import "x2cui" with AppExit;
+#include "app.x"
+#include "tests.x"
+#include "model-tests.x"
+#include "source-model-tests.x"
+#include "source-view-tests.x"
+#include "sample-text.h"
+#include "examples-text.h"
+int md_native_check(MdApp state);
+
+int main(int argc, char **argv) {
+  // The browser reports its theme because CUI cannot read that preference.
+  bool dark = argc > 1 && !strcmp(argv[argc - 1], "--dark") &&
+    !(argc == 3 && !strcmp(argv[1], "--file"));
+  if (dark) argc--;
+  const char *option = argc == 2 ? argv[1] : "";
+  if (!strcmp(option, "--check"))
+    return md_model_check() || md_source_model_check() ||
+      md_component_check() || md_source_view_check() || md_style_config_check();
+
+  bool explicit_file = argc == 3 && !strcmp(argv[1], "--file");
+  bool shot = argc == 3 && !strcmp(argv[1], "--shot");
+  const char *filename = explicit_file ? argv[2]
+    : argc == 2 && argv[1][0] != '-' ? argv[1] : NULL;
+  if ((argc > 1 && !filename && !shot && strcmp(option, "--window-check")) ||
+      (filename && !*filename)) {
+    fputs("Usage: md-editor [file.md | --file file.md | --check | --window-check | --shot image.png]\n", stderr);
+    return !strcmp(option, "--help") ? 0 : 2;
+  }
+  bool fixture = !strcmp(option, "--window-check") || shot;
+  MdApp state = auto MdApp.new(fixture ? md_sample_text : NULL);
+  if (!strcmp(option, "--window-check")) return md_native_check(state);
+  if (shot)
+    return screenshot(state, argv[2]);
+
+  if (filename) state.file.open_initial(String.new(filename));
+  // An empty library starts with the example notes. Without a file, the
+  // native app keeps its notes in ~/Documents/MDEditor.
+  String folder = md_browser() || filename ? NULL : md_notes_folder(getenv("HOME"));
+  if (folder) state.file.directory.set(folder);
+  if (md_browser() || folder)
+    state.seed_examples(md_examples, MD_EXAMPLE_COUNT, md_example_folders,
+      MD_EXAMPLE_FOLDER_COUNT, !filename);
+  state.load_styles();
+  cui_vec2 minimum = md_window_minimum();
+  App app = auto App.open(title: "MDEditor", width: 1040, height: 820,
+    min_width: (int)minimum.x, min_height: (int)minimum.y,
+    theme: dark ? CUI_THEME_DARK : CUI_THEME_LIGHT, follow_system_theme: !dark);
+  app.set_title_visible(false);
+  state.window = app;
+  auto AppExit exit = AppExit.new(app);
+  state.exit = exit;
+  MdInput input = auto MdInput.new(app.ui());
+  input.needs_reconcile = md_reconcile;
+  input.after_frame = md_sync_owner;
+  while (app.frame()) input.draw(draw, route, state);
+  state.exit = NULL;
+  state.window = NULL;
+  return 0;
+}
+
+static bool route(Ui ui, void *user, const cui_input_event *event) {
+  MdApp state = user;
+  return state.event(ui, event);
+}
+
+static void draw(Ui ui, void *user) {
+  MdApp state = user;
+  state.draw(ui);
+}
+
+static int screenshot(MdApp state, const char *path) {
+  Offscreen screen = auto Offscreen.open(1040, 820);
+  for (int i = 0; i < 8; i++) {
+    screen.begin();
+    state.draw(screen.ui());
+    screen.end();
+  }
+  screen.write_png(path);
+  return 0;
+}

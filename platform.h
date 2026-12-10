@@ -1,0 +1,37 @@
+#ifndef MD_PLATFORM_H
+#define MD_PLATFORM_H
+#include <cui/cui.h>
+void md_document_route(const char *name);
+static inline bool md_browser(void) {
+#ifdef __EMSCRIPTEN__
+    return true;
+#else
+    return false;
+#endif
+}
+static inline const char *md_storage_backend(void) {
+    return md_browser() ? "browser" : "directory";
+}
+static inline cui_vec2 md_window_minimum(void) {
+#if defined(__EMSCRIPTEN__)
+    /* The HTML viewport owns the size of the browser window. */
+    return (cui_vec2){1, 1};
+#else
+    return (cui_vec2){720, 480};
+#endif
+}
+
+/* The desktop demo adds the system CJK fallback when available. */
+static inline void md_load_fallback_fonts(cui_ctx *ui) {
+#if defined(__APPLE__) && !defined(__EMSCRIPTEN__)
+    cui_font font = cui_font_load_file(ui, "/System/Library/Fonts/\xe3\x83\x92\xe3\x83\xa9\xe3\x82\xae\xe3\x83\x8e\xe8\xa7\x92\xe3\x82\xb4\xe3\x82\xb7\xe3\x83\x83\xe3\x82\xaf W3.ttc");
+    if (font >= 0) {
+        cui_font_add_fallback(ui, CUI_FONT_BODY, font);
+        cui_font_add_fallback(ui, CUI_FONT_MEDIUM, font);
+        cui_font_add_fallback(ui, CUI_FONT_DISPLAY, font);
+    }
+#else
+    (void)ui;
+#endif
+}
+#endif

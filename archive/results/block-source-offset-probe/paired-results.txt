@@ -1,0 +1,32 @@
+cost
+  Markdown byte counts and hashes match for all 84 trials per variant.
+  formatted typing
+    control  2.033 CPU ms, 47,021,398 instructions, range 1.909 to 2.487 CPU ms
+    whole    1.753 CPU ms, 38,789,716 instructions, range 1.636 to 1.934 CPU ms
+    perline  2.144 CPU ms, 46,976,181 instructions, range 1.970 to 2.292 CPU ms
+  source replacement
+    control  0.746 CPU ms, 17,284,918 instructions, range 0.700 to 0.956 CPU ms
+    whole    0.732 CPU ms, 17,311,856 instructions, range 0.664 to 0.880 CPU ms
+    perline  0.788 CPU ms, 17,417,616 instructions, range 0.718 to 0.879 CPU ms
+  undo/redo pairs
+    control  1.379 CPU ms, 32,500,746 instructions, range 1.266 to 1.762 CPU ms
+    whole    1.365 CPU ms, 32,439,624 instructions, range 1.212 to 1.612 CPU ms
+    perline  1.422 CPU ms, 32,301,969 instructions, range 1.293 to 1.583 CPU ms
+  whole: formatted refresh: 1407 direct, 0 parser fallback
+  perline: formatted refreshes: 1407 reuse only, 0 mixed, 0 with no reused lines; content lines: 28140 reused, 0 decoded
+cost-mixed
+  Markdown byte counts and hashes match for all 84 trials per variant.
+  formatted typing
+    control  2.118 CPU ms, 47,843,892 instructions, range 1.959 to 2.253 CPU ms
+    whole    2.470 CPU ms, 55,863,538 instructions, range 2.282 to 2.803 CPU ms
+    perline  2.151 CPU ms, 47,624,836 instructions, range 2.022 to 2.261 CPU ms
+  source replacement
+    control  0.774 CPU ms, 17,621,696 instructions, range 0.704 to 0.867 CPU ms
+    whole    0.754 CPU ms, 17,737,404 instructions, range 0.686 to 0.805 CPU ms
+    perline  0.797 CPU ms, 17,922,592 instructions, range 0.718 to 0.877 CPU ms
+  undo/redo pairs
+    control  1.357 CPU ms, 32,845,571 instructions, range 1.253 to 1.458 CPU ms
+    whole    1.344 CPU ms, 33,010,509 instructions, range 1.248 to 1.416 CPU ms
+    perline  1.461 CPU ms, 33,641,305 instructions, range 1.336 to 1.608 CPU ms
+  whole: formatted refresh: 0 direct, 1407 parser fallback
+  perline: formatted refreshes: 0 reuse only, 1407 mixed, 0 with no reused lines; content lines: 28140 reused, 1407 decoded

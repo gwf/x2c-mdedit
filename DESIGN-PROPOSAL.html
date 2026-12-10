@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markdown editor component</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;1,400&family=Geist+Mono&display=swap">
+<style>
+:root {
+  /* Approximate CUI light-theme tokens, read from theme-test screenshots. */
+  --background: #fff; --surface-muted: #f6f6f6; --foreground: #0a0a0a;
+  --text-secondary: #525252; --text-muted: #9a9a9a;
+  --border: #e5e5e5; --border-subtle: #efefef; --border-strong: #d4d4d4;
+  --accent: #0a0a0a; --accent-subtle: #e8e8e8; --focus-ring: rgba(10,10,10,.18);
+  --control-on: #0a0a0a; --radius-control: 10px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--foreground); font: 13px/1.45 Inter, system-ui, sans-serif; }
+.page { max-width: 880px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 22px; font-weight: 500; margin: 0 0 4px; }
+.lede { color: var(--text-secondary); margin: 0 0 28px; max-width: 70ch; }
+h2 { font-size: 17px; font-weight: 500; margin: 36px 0 4px; }
+.sub { color: var(--text-secondary); margin: 0 0 12px; }
+.panel { border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.label { font-weight: 500; margin-bottom: 6px; }
+.hint { color: var(--text-secondary); font-size: 12px; margin-top: 6px; }
+.state { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+
+/* The component: textarea frame + cui_markdown content. */
+.md { border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--background); padding: 8px 10px; min-height: 120px; line-height: 1.45; }
+.md.focus { border-color: var(--foreground); box-shadow: 0 0 0 3px var(--focus-ring); }
+.md.disabled { opacity: .5; }
+.md.ro { background: var(--surface-muted); border-color: var(--border); }
+.md .ph { color: var(--text-muted); }
+.md h3 { font-size: 17px; font-weight: 500; margin: 0 0 6px; line-height: 1.3; }
+.md p { margin: 0 0 8px; }
+.md ul { margin: 0 0 8px; padding-left: 18px; }
+.md ul li::marker { color: var(--text-muted); }
+.md code { font: 12px "Geist Mono", monospace; background: var(--surface-muted); border-radius: 4px; padding: 1px 4px; }
+.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--border-strong); }
+.md blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 2px solid var(--border-strong); color: var(--text-secondary); }
+.md .task { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.box { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--border-strong); display: inline-flex; align-items: center; justify-content: center; }
+.box.on { background: var(--control-on); border-color: var(--control-on); }
+.sel { background: var(--accent-subtle); }
+.caret { display: inline-block; width: 1.5px; height: 1.1em; background: var(--foreground); vertical-align: -0.18em; }
+
+/* Host-built toolbar in the demo. */
+.hosttb { display: flex; gap: 2px; margin-bottom: 6px; }
+.hosttb span { width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+.hosttb .on { background: var(--accent-subtle); color: var(--foreground); }
+.tag { display: inline-block; font-size: 11px; color: var(--text-muted); border: 1px dashed var(--border-strong); border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
+
+pre.api { font: 12px/1.6 "Geist Mono", monospace; background: var(--surface-muted); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; overflow-x: auto; margin: 0; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+th { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+td code, li code, p code { font: 12px "Geist Mono", monospace; background: var(--surface-muted); padding: 1px 4px; border-radius: 4px; }
+ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Markdown editor component</h1>
+  <p class="lede">A multi-line field that edits Markdown in place. It has the frame and states of <code>textarea</code> and the content styling of <code>cui_markdown</code>. Toolbars, dialogs, file handling and page layout belong to the host.</p>
+
+  <h2>Rule</h2>
+  <p class="sub">Every visual property comes from something CUI already defines. The component adds no colors, sizes, radii or fonts of its own.</p>
+  <table>
+    <tr><th>Part</th><th>Taken from</th></tr>
+    <tr><td>Frame, padding, radius, focus ring, disabled, read-only</td><td><code>textarea</code> (<code>cui_input_opts</code>: <code>label</code>, <code>hint</code>, <code>error</code>, <code>placeholder</code>, <code>height</code>, <code>width</code>)</td></tr>
+    <tr><td>Headings, body, lists, quotes, inline code, links, tasks, rules, fenced code</td><td><code>cui_markdown</code> rendering at <code>text_body</code>; <code>compact</code> passes through</td></tr>
+    <tr><td>Selection, caret</td><td>Same as <code>textarea</code> and <code>code_editor</code></td></tr>
+    <tr><td>Fonts</td><td>Theme fonts only. No system font loading.</td></tr>
+  </table>
+
+  <h2>States</h2>
+  <p class="sub">The same states as the gallery's “About” textarea.</p>
+  <div class="panel"><div class="grid">
+    <div>
+      <div class="state">Empty</div>
+      <div class="label">Notes</div>
+      <div class="md"><span class="ph">Write something…</span></div>
+      <div class="hint">Markdown is supported.</div>
+    </div>
+    <div>
+      <div class="state">Focused, with selection</div>
+      <div class="label">Notes</div>
+      <div class="md focus">
+        <h3>Release notes</h3>
+        <p>Fixes the <span class="sel">scroll jump</span><span class="caret"></span> after <code>resize</code>.</p>
+        <ul><li>Faster first frame</li><li>See <a>the changelog</a></li></ul>
+      </div>
+    </div>
+    <div>
+      <div class="state">Read-only</div>
+      <div class="md ro">
+        <blockquote>Keep the writing in the foreground.</blockquote>
+        <div class="task"><span class="box on"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>Draft</div>
+        <div class="task"><span class="box"></span>Review</div>
+      </div>
+    </div>
+    <div>
+      <div class="state">Disabled</div>
+      <div class="md disabled"><p>Text is visible but cannot be edited or focused.</p></div>
+    </div>
+  </div></div>
+
+  <h2>Composition in the demo app</h2>
+  <p class="sub">The host draws a toolbar with ordinary CUI buttons and calls the component's commands. The component never draws it.</p>
+  <div class="panel">
+    <div class="hosttb"><span class="on"><b>B</b></span><span><i>I</i></span><span style="font-family:'Geist Mono'">&lt;/&gt;</span><span><s>S</s></span><span class="tag">host: toolbar_button</span></div>
+    <div class="md focus" style="min-height:90px"><p>Bold is <b>on</b> because the result reports the caret's marks<span class="caret"></span></p></div>
+  </div>
+
+  <h2>API sketch</h2>
+  <p class="sub">Shaped like <code>code_editor</code>: the caller owns a NUL-terminated Markdown buffer and its capacity.</p>
+<pre class="api">static char notes[64 * 1024] = "# Release notes\n";
+md_editor_result r = md_editor(ui, "notes", notes, sizeof notes,
+                               .label = "Notes", .height = 240,
+                               .placeholder = "Write something…");
+if (r.changed) save_later(notes);
+
+/* Commands act on the editor's next frame, like code_editor_select. */
+md_editor_format(ui, "notes", MD_BOLD);        /* toggle on selection or typing style */
+md_editor_block(ui, "notes", MD_H2);           /* paragraph, H1–H6, lists, quote, fence, rule, task */
+md_editor_link(ui, "notes", url);              /* NULL removes */
+md_editor_select(ui, "notes", anchor, cursor);
+md_editor_find(ui, "notes", query);            /* selects next match; no built-in bar */
+md_editor_undo(ui, "notes", redo);
+
+typedef struct md_editor_result {
+  bool changed, refused, focused;
+  int  cursor, anchor;            /* byte offsets in the visible text */
+  int  marks;                     /* MD_BOLD | MD_ITALIC | MD_CODE | MD_STRIKE at the caret */
+  int  block;                     /* block kind at the caret */
+  const char *link;               /* destination at the caret, or NULL */
+  bool can_undo, can_redo;
+} md_editor_result;</pre>
+
+  <h2>Options</h2>
+  <table>
+    <tr><th>Option</th><th>Meaning</th></tr>
+    <tr><td><code>label</code>, <code>hint</code>, <code>error</code>, <code>placeholder</code></td><td>As <code>textarea</code></td></tr>
+    <tr><td><code>width</code>, <code>height</code></td><td>As <code>textarea</code>; negative height fills. The content scrolls inside the frame.</td></tr>
+    <tr><td><code>read_only</code>, <code>disabled</code>, <code>autofocus</code></td><td>As <code>textarea</code></td></tr>
+    <tr><td><code>compact</code></td><td>Passed to the <code>cui_markdown</code> styling</td></tr>
+  </table>
+
+  <h2>Removed from the component</h2>
+  <ul class="plain">
+    <li>Toolbar, block-type select, Undo/Redo, Find and Markdown buttons. The demo app draws these.</li>
+    <li>Link and Find dialogs. The host supplies its own input and calls <code>md_editor_link</code> or <code>md_editor_find</code>.</li>
+    <li>Hint text (“Click to edit · Shift + arrows to select”).</li>
+    <li>Markdown source view. The host can show the buffer in <code>code_editor</code>.</li>
+    <li>Arial Italic and Hiragino loading. Italic and fallback come from the theme fonts, as in <code>cui_markdown</code>.</li>
+    <li>Hard-coded sizes (17/32/25/21), the 235 px height offset and literal spacing values.</li>
+    <li>Clipboard callbacks set on the editor. The component uses CUI's clipboard, as <code>textarea</code> does.</li>
+  </ul>
+
+  <h2>Open questions</h2>
+  <ul class="plain">
+    <li>The component must reproduce <code>cui_markdown</code>'s layout values. Those values are internal to CUI, so they are copied or read from the source until CUI exposes them.</li>
+    <li>A caller-owned Markdown buffer means re-serializing on each edit. At the 64 KB limit this cost needs measurement.</li>
+    <li>Whether to add a frameless option for full-page embedding. <code>textarea</code> has no such option, so the default is no.</li>
+    <li>CUI's clipboard support versus the current native NSPasteboard adapter needs checking.</li>
+  </ul>
+</div>
+</body>
+</html>

@@ -1,0 +1,13 @@
+import "x2cui" with Ui, TextField;
+#include "style-fonts.h"
+
+module {
+  "document.x",
+  "markdown.x",
+  "editor.x",
+  "find.x",
+  "style-panel.x",
+  "formatted-view.x",
+  "source-view.x",
+  "input.x",
+}

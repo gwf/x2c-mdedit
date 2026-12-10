@@ -1,0 +1,10 @@
+Final Markdown lengths and hashes match for all 84 paired workload trials.
+Formatted typing
+  base   28 trials  6.021 CPU ms  151,499,584 instructions  output bytes 1040
+  next   28 trials  2.163 CPU ms  47,085,564 instructions  output bytes 1040
+Source replacement
+  base   28 trials  2.385 CPU ms  60,811,912 instructions  output bytes 840
+  next   28 trials  0.794 CPU ms  17,464,973 instructions  output bytes 840
+Undo/redo pairs
+  base   28 trials  4.478 CPU ms  118,872,376 instructions  output bytes 840
+  next   28 trials  1.438 CPU ms  32,520,406 instructions  output bytes 840

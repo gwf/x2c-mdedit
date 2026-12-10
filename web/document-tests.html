@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>MDEditor document command checks</title>
+<pre id="output"></pre>
+<canvas id="canvas" hidden></canvas>
+<script type="module">
+import create from './document-tests.js';
+const output = document.getElementById('output');
+window.testModule = {
+  canvas: document.querySelector('canvas'),
+  print: text => { output.textContent += text + '\n'; },
+  printErr: text => { output.textContent += text + '\n'; }
+};
+try {
+  await create(window.testModule);
+  await Promise.all(window.mdDocumentCleanup || []);
+  window.mdDocumentFinished = true;
+} catch (error) {
+  window.mdDocumentError = String(error);
+  output.textContent += String(error);
+}
+</script>
