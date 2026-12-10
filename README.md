@@ -4,6 +4,8 @@ Write Markdown on macOS, on Linux, or in a browser, and see it formatted as you 
 
 **Download MDEdit** · [Mac (Apple Silicon ZIP)](https://flake.org/downloads/mdedit/mdedit-macos-arm64.zip) · [Linux (Ubuntu 24.04 x86-64 DEB)](https://flake.org/downloads/mdedit/mdedit-linux-amd64.deb)
 
+[![The MDEdit editor with its notes sidebar](docs/editor.png)](https://flake.org/apps/mdedit/)
+
 [Open the live editor and quick guide](https://flake.org/apps/mdedit/). The first visit adds example notes, including **MDEdit Guide**, which explains every control and shortcut.
 
 ## Run a download
