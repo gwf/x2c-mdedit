@@ -63,7 +63,7 @@ not establish that every native crash previously reported has the same cause.
 
 ## Commands and remaining design work
 
-`make -C md-editor check check-windows web-check` runs existing functional checks.
+`make check check-windows` runs existing functional checks.
 `check-clipboard` and `stress` are optional focused native targets. They add no
 publication gate or recurring precommit requirement.
 

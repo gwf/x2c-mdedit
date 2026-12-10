@@ -1,4 +1,4 @@
-# MDEditor Markdown coverage audit - 2026-12-03
+# MDEdit Markdown coverage audit - 2026-12-03
 
 Read-only audit of the hand-written parser/renderer. The audit made no
 implementation changes. The isolated package and 24 feature
@@ -52,7 +52,7 @@ Concrete probe examples:
 - `packages/md_edit/src/document.x`: `MdStyle` defines the flat block/style
   representation; `refresh_source` serializes formatted edits.
 - `packages/md_edit/src/formatted-view.x`: raw lines use ordinary text layout.
-- `md-editor/model-tests.x`: `check_import` and raw block cases verify source
+- `tests/model-tests.x`: `check_import` and raw block cases verify source
   preservation for tables/images, indented code, Setext and nested quotes.
 
 ## Expansion options
@@ -94,7 +94,7 @@ separate layout/source-mapping design. Replacing the editable document with
 `Ui.markdown` would lose its text selection and editing behavior.
 
 CUI/x2cui also exposes lower-level table/row/cell APIs. These do not themselves
-parse Markdown or integrate cells into MDEditor's document-wide caret map,
+parse Markdown or integrate cells into MDEdit's document-wide caret map,
 selection, Undo, source offsets or clipboard model.
 
 For in-place tables, a table-specific layout must produce caret positions for
@@ -106,7 +106,7 @@ own that model and behavior; no new CUI API is demonstrated as necessary yet.
 
 A conforming parser library could replace or supplement syntax recognition
 if broad CommonMark/GFM compliance becomes the goal. It would not provide
-MDEditor's cell editing, source preservation or clipboard semantics by itself.
+MDEdit's cell editing, source preservation or clipboard semantics by itself.
 The current package has no Markdown parser dependency.
 
 Primary specifications:

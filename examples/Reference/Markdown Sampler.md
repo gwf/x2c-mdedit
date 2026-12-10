@@ -1,6 +1,6 @@
 # Markdown Sampler
 
-This note uses every kind of Markdown that MDEditor supports. Use it to check formatting, editing, and Source view.
+This note uses every kind of Markdown that MDEdit supports. Use it to check formatting, editing, and Source view.
 
 ## Headings
 
@@ -103,7 +103,7 @@ Emoji: 🙂 🚀 📝 🌍.
 
 ## Not supported
 
-The lines below show syntax that MDEditor does not format. It stays as plain text and is saved unchanged.
+The lines below show syntax that MDEdit does not format. It stays as plain text and is saved unchanged.
 
 | Column | Table |
 | ------ | ----- |

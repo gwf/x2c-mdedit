@@ -24,7 +24,7 @@ int main(int argc, char **argv) {
     : argc == 2 && argv[1][0] != '-' ? argv[1] : NULL;
   if ((argc > 1 && !filename && !shot && strcmp(option, "--window-check")) ||
       (filename && !*filename)) {
-    fputs("Usage: md-editor [file.md | --file file.md | --check | --window-check | --shot image.png]\n", stderr);
+    fputs("Usage: mdedit [file.md | --file file.md | --check | --window-check | --shot image.png]\n", stderr);
     return !strcmp(option, "--help") ? 0 : 2;
   }
   bool fixture = !strcmp(option, "--window-check") || shot;
@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
 
   if (filename) state.file.open_initial(String.new(filename));
   // An empty library starts with the example notes. Without a file, the
-  // native app keeps its notes in ~/Documents/MDEditor.
+  // native app keeps its notes in ~/Documents/MDEdit.
   String folder = md_browser() || filename ? NULL : md_notes_folder(getenv("HOME"));
   if (folder) state.file.directory.set(folder);
   if (md_browser() || folder)
@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
       MD_EXAMPLE_FOLDER_COUNT, !filename);
   state.load_styles();
   cui_vec2 minimum = md_window_minimum();
-  App app = auto App.open(title: "MDEditor", width: 1040, height: 820,
+  App app = auto App.open(title: "MDEdit", width: 1040, height: 820,
     min_width: (int)minimum.x, min_height: (int)minimum.y,
     theme: dark ? CUI_THEME_DARK : CUI_THEME_LIGHT, follow_system_theme: !dark);
   app.set_title_visible(false);

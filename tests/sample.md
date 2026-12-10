@@ -1,6 +1,6 @@
 # A small notebook
 
-This is a working document for the **md-editor** experiment. Click into the text, change a sentence, and try formatting a selection.
+This is a working document for the **MDEdit** sample. Click into the text, change a sentence, and try formatting a selection.
 
 ## A few things to try
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MDEditor</title>
+<title>MDEdit</title>
 <style>
 html,body { margin:0; height:100%; overflow:hidden; background:#fff; }
 @media (prefers-color-scheme: dark) { html,body { background:#121212; color:#f2f2f2; } }
@@ -10,7 +10,7 @@ canvas { width:100%; height:100%; display:block; outline:none; }
 #notice { position:fixed; inset:0; padding:24px; font:16px system-ui; }
 </style>
 <canvas id="canvas" tabindex="0" aria-label="Markdown editor"></canvas>
-<div id="notice" role="status">Loading MDEditor...</div>
+<div id="notice" role="status">Loading MDEdit...</div>
 <script type="module">
 import { startEditor } from './md-host.js?v=@MD_EDIT_BUILD@';
 const canvas = document.querySelector('#canvas');
@@ -18,7 +18,7 @@ const build = '@MD_EDIT_BUILD@';
 const file = new URLSearchParams(location.search).get('file');
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
 const notice = document.querySelector('#notice');
-document.title = 'MDEditor';
+document.title = 'MDEdit';
 canvas.addEventListener('keydown', event => {
   // Document commands cancel the browser action; SDL still receives the key.
   if (event.altKey || event.metaKey === event.ctrlKey) return;
@@ -26,16 +26,16 @@ canvas.addEventListener('keydown', event => {
       (event.code === 'KeyB' && event.shiftKey))
     event.preventDefault();
 }, true);
-startEditor(`./md-editor.js?v=${build}`, {
-  canvas, notice, name: 'MDEditor',
+startEditor(`./mdedit.js?v=${build}`, {
+  canvas, notice, name: 'MDEdit',
   arguments: [...(file ? ['--file', file] : []), ...(dark ? ['--dark'] : [])],
   locateFile(file, prefix) { return `${prefix}${file}?v=${build}`; },
   onExit(code) {
     canvas.hidden = true;
     notice.hidden = false;
     notice.textContent = code === 0
-      ? 'MDEditor is closed. Reload this page to open it again.'
-      : `MDEditor stopped (exit code ${code}). Reload this page to restart it.`;
+      ? 'MDEdit is closed. Reload this page to open it again.'
+      : `MDEdit stopped (exit code ${code}). Reload this page to restart it.`;
   }
 });
 </script>

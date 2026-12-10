@@ -6,7 +6,7 @@ import "md_edit" with MdDocument;
 // Native-window testing requires the public C app/window and screenshot APIs;
 // the installed package has no corresponding App methods.
 int md_native_check(MdApp state) {
-  App app = auto App.open(title: "md-editor native verification",
+  App app = auto App.open(title: "mdedit native verification",
     width: 1040, height: 820, hidden: true, continuous: true);
   state.window = app;
   auto AppExit exit = AppExit.new(app);
@@ -100,7 +100,7 @@ int md_native_check(MdApp state) {
   String expected = String.new(document.source.text);
   if (file.dialog || saved_path.read_text() != expected) return 1;
   hidden_frames(app, input, state, 1);
-  if (strcmp(md_native_window_title(cui_app_native_window(app)), "save-check.md - MDEditor")) return 1;
+  if (strcmp(md_native_window_title(cui_app_native_window(app)), "save-check.md - MDEdit")) return 1;
   file.command(<save-as>);
   file.tick();
   file.directory.set(Path.absolute("builds/missing-save-directory"));

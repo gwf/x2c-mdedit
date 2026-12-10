@@ -231,13 +231,13 @@ bool MdApp.event(MdApp state, Ui ui, const cui_input_event *event) {
   return true;
 }
 
-/** Returns the native notes folder, home/Documents/MDEditor, after creating
+/** Returns the native notes folder, home/Documents/MDEdit, after creating
     any missing part. Returns NULL when home is unset or the folder cannot be
     made. */
 String md_notes_folder(const char *home) {
   if (!home || !*home) return NULL;
   String documents = Path.join(String.new(home), "Documents");
-  String folder = Path.join(documents, "MDEditor");
+  String folder = Path.join(documents, "MDEdit");
   mkdir(documents, 0777);
   mkdir(folder, 0777);
   return Path.is_dir(folder) ? folder : NULL;
@@ -735,7 +735,7 @@ static void MdApp.publish_title(MdApp state) {
   String title = state.file.title();
   if (state.published_title && !strcmp(state.published_title, title)) return;
   char *copy = strdup(title);
-  if (!copy) raise %(alloc-fail (operation "MDEditor.title"));
+  if (!copy) raise %(alloc-fail (operation "MDEdit.title"));
   free(state.published_title);
   state.published_title = copy;
   state.window.set_title(title);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build md-editor using a shared x2cui package; never patch or install CUI."""
+"""Build mdedit using a shared x2cui package; never patch or install CUI."""
 import argparse
 from hashlib import sha256
 import json
@@ -15,7 +15,8 @@ INSTALL = Path(os.environ.get('X2C_HOME', Path.home() / '.local/x2c'))
 X2C = Path(os.environ.get('X2C', INSTALL / 'bin/x2c'))
 PACKAGES = Path(os.environ.get('PACKAGE_DIR', INSTALL / 'packages')).resolve()
 PACKAGE = PACKAGES / 'x2cui'
-LOCAL_PACKAGES = ROOT.parent / 'packages'
+LOCAL_PACKAGES = ROOT / 'packages'
+TESTS_DIR = ROOT / 'tests'
 EDITOR_PACKAGE = LOCAL_PACKAGES / 'md_edit'
 DEFAULT_INCLUDE = PACKAGE / 'native/include'
 if not DEFAULT_INCLUDE.exists():
@@ -23,7 +24,8 @@ if not DEFAULT_INCLUDE.exists():
 INCLUDE = Path(os.environ.get('CUI_INCLUDE', DEFAULT_INCLUDE)).resolve()
 BUILD = ROOT / 'builds'
 COMMON = ['app.x', 'notes-pane.x', 'document.x', 'document-platform.c', 'native-diagnostics.c', 'style-config.x', 'style-storage.c']
-MAIN = ['main.x', *COMMON, 'tests.x', 'model-tests.x', 'source-model-tests.x', 'source-view-tests.x']
+MAIN = ['main.x', *COMMON, 'tests/tests.x', 'tests/model-tests.x', 'tests/source-model-tests.x',
+        'tests/source-view-tests.x']
 TESTS = ['dispatch-tests', 'focus-tests', 'transition-tests', 'document-tests']
 MINIMUM_X2C = (0, 16, 3)
 
@@ -49,7 +51,7 @@ def run(args, log):
 def check_x2c():
     """Stop before the build when x2c lacks the x2cui interface md_edit uses."""
     need = '.'.join(map(str, MINIMUM_X2C))
-    hint = (f'md-editor needs x2c {need} or newer. Set X2C_HOME to such an '
+    hint = (f'mdedit needs x2c {need} or newer. Set X2C_HOME to such an '
             f'installation. X2C_HOME is {INSTALL}.')
     try:
         text = subprocess.run([str(X2C), '--version'], capture_output=True, text=True).stdout
@@ -65,7 +67,7 @@ def check_x2c():
 def generated():
     directory = BUILD / 'generated'
     directory.mkdir(parents=True, exist_ok=True)
-    data = (ROOT / 'sample.md').read_bytes()
+    data = (TESTS_DIR / 'sample.md').read_bytes()
     # Adjacent escaped byte literals are valid C and independent of locale.
     lines = ['static const char md_sample_text[] =']
     lines += ['"' + ''.join('\\%03o' % c for c in data[i:i + 64]) + '"'
@@ -103,6 +105,7 @@ def compile_flags(include):
     return ['--package-dir', PACKAGES, '--package-dir', LOCAL_PACKAGES,
             '-I', include, '--c-include-dir', include,
             '--x-include-dir', ROOT, '-I', ROOT, '--c-include-dir', ROOT,
+            '--x-include-dir', TESTS_DIR, '-I', TESTS_DIR, '--c-include-dir', TESTS_DIR,
             '-I', generated(), '--c-include-dir', generated()]
 
 
@@ -113,26 +116,26 @@ def native(name, units):
 
 def native_receipt():
     """Keep build identity and symbols beside the development executable."""
-    binary = BUILD / 'md-editor'
+    binary = BUILD / 'mdedit'
     if sys.platform == 'darwin':
-        symbols = BUILD / 'md-editor.dSYM'
+        symbols = BUILD / 'mdedit.dSYM'
         if symbols.exists():
             shutil.rmtree(symbols)
-        run(['dsymutil', binary, '-o', symbols], BUILD / 'md-editor-symbols.log')
+        run(['dsymutil', binary, '-o', symbols], BUILD / 'mdedit-symbols.log')
 
     def output(args):
-        result = subprocess.run(args, cwd=ROOT.parent, capture_output=True, text=True)
+        result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
         return result.stdout.strip() if result.returncode == 0 else None
 
     sources = {}
-    for directory in (ROOT, EDITOR_PACKAGE):
+    for directory in (ROOT,):
         for current, directories, files in os.walk(directory):
             directories[:] = [name for name in directories
-                              if name not in {'builds', 'archive', '__pycache__'}]
+                              if name not in {'builds', '.git', 'node_modules', '__pycache__'}]
             for name in files:
                 path = Path(current) / name
                 if path.suffix in {'.x', '.c', '.h', '.py', '.json', '.mk'} or name == 'Makefile':
-                    sources[str(path.relative_to(ROOT.parent))] = sha256(path.read_bytes()).hexdigest()
+                    sources[str(path.relative_to(ROOT))] = sha256(path.read_bytes()).hexdigest()
     snapshot = BUILD / 'native-source'
     if snapshot.exists():
         shutil.rmtree(snapshot)
@@ -140,8 +143,8 @@ def native_receipt():
     for name in sources:
         destination = snapshot / 'source' / name
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT.parent / name, destination)
-    for directory, label in ((BUILD / 'md-editor-obj/gen', 'app-generated'),
+        shutil.copy2(ROOT / name, destination)
+    for directory, label in ((BUILD / 'mdedit-obj/gen', 'app-generated'),
                              (BUILD / 'generated', 'app-includes'),
                              (EDITOR_PACKAGE / 'builds', 'component-generated')):
         for path in directory.glob('*'):
@@ -218,6 +221,12 @@ def web(name, units, browser=False):
         shutil.copy(EDITOR_PACKAGE / 'web/md-host.js', directory)
 
 
+def test_units(name):
+    if name == 'document-tests':
+        return ['tests/document-tests.x', 'document.x', 'tests/document-test-platform.c']
+    return ['tests/' + name + '.x', *COMMON]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['build', 'tests', 'web', 'web-tests',
@@ -232,24 +241,24 @@ def main():
     run(['make', '-C', EDITOR_PACKAGE, target, f'X2C={X2C}', f'PACKAGE_DIR={PACKAGES}',
          f'CUI_INCLUDE={INCLUDE}'], BUILD / f'md-edit-{target}.log')
     if args.action == 'build':
-        native('md-editor', [*MAIN, 'native-tests.x'])
+        native('mdedit', [*MAIN, 'tests/native-tests.x'])
         native_receipt()
     elif args.action == 'undo-tests':
-        native('undo-tests', ['undo-tests.x'])
+        native('undo-tests', ['tests/undo-tests.x'])
     elif args.action == 'web-undo-tests':
-        web('undo-tests', ['undo-tests.x'])
+        web('undo-tests', ['tests/undo-tests.x'])
     elif args.action == 'notes-tests':
-        native('notes-tests', ['notes-tests.x', *COMMON, 'document-test-platform.c'])
+        native('notes-tests', ['tests/notes-tests.x', *COMMON, 'tests/document-test-platform.c'])
     elif args.action == 'web-notes-tests':
-        web('notes-tests', ['notes-tests.x', *COMMON, 'document-test-platform.c'], browser=True)
+        web('notes-tests', ['tests/notes-tests.x', *COMMON, 'tests/document-test-platform.c'], browser=True)
     elif args.action == 'tests':
         for name in TESTS:
-            native(name, [name + '.x', 'document.x', 'document-test-platform.c'] if name == 'document-tests' else [name + '.x', *COMMON])
+            native(name, test_units(name))
     elif args.action == 'web':
-        web('md-editor', [*MAIN, 'web-platform.x'], browser=True)
+        web('mdedit', [*MAIN, 'web-platform.x'], browser=True)
     else:
         for name in TESTS:
-            web(name, [name + '.x', 'document.x', 'document-test-platform.c'] if name == 'document-tests' else [name + '.x', *COMMON], browser=name == 'document-tests')
+            web(name, test_units(name), browser=name == 'document-tests')
 
 
 if __name__ == '__main__':

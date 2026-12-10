@@ -81,7 +81,7 @@ void MdFile.command(MdFile file, Symbol command) {
   if (command == <save-as>) { file.choose(<save>); return; }
   if (command != <new> && command != <open> && command != <note> && command != <create> &&
       command != <close> && command != <quit>)
-    raise %(bad-arg (operation "MDEditor.command") (command $command));
+    raise %(bad-arg (operation "MDEdit.command") (command $command));
   file.exit_response = 0;
   file.pending = command;
   if (file.dirty()) file.dialog = <unsaved>;
@@ -230,7 +230,7 @@ void MdFile.duplicate(MdFile file, String name) {
 }
 
 String MdFile.title(MdFile file) =>
-  %"$(file.name ? String.new(file.name) : "Untitled")$(file.dirty() ? " *" : "") - MDEditor";
+  %"$(file.name ? String.new(file.name) : "Untitled")$(file.dirty() ? " *" : "") - MDEdit";
 
 static void MdFile.proceed(MdFile file) {
   Symbol command = file.pending;
@@ -367,7 +367,7 @@ static void MdFile.failed(MdFile file, const FileResult *result) {
 
 static char *md_copy(const char *text) {
   char *copy = strdup(text ? text : "");
-  if (!copy) raise %(alloc-fail (operation "MDEditor.copy"));
+  if (!copy) raise %(alloc-fail (operation "MDEdit.copy"));
   return copy;
 }
 

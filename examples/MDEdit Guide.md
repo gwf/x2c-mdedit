@@ -1,6 +1,6 @@
-# MDEditor Guide
+# MDEdit Guide
 
-This guide describes every part of MDEditor: the toolbar, editing, formatting, Find, the sidebar, files, settings, and limits.
+This guide describes every part of MDEdit: the toolbar, editing, formatting, Find, the sidebar, files, settings, and limits.
 
 On a Mac, shortcuts use Command. In the browser, Ctrl also works for the file and sidebar shortcuts.
 
@@ -81,7 +81,7 @@ In a code block, Tab inserts four spaces.
 ## Copy, paste, and undo
 
 - Command-C and Command-X copy and cut the selection.
-- Command-V pastes. Text copied inside MDEditor keeps its formatting.
+- Command-V pastes. Text copied inside MDEdit keeps its formatting.
 - **Copy Markdown** in the toolbar copies the whole note as Markdown source.
 - Command-Z undoes. Command-Shift-Z or Command-Y redoes.
 
@@ -157,7 +157,7 @@ A dot beside a note means it has unsaved changes.
 - Command-S saves. Command-Shift-S saves under a new name.
 - Command-W closes the note.
 
-If a note has unsaved changes, MDEditor asks whether to save, discard, or cancel before it opens, creates, or closes another note.
+If a note has unsaved changes, MDEdit asks whether to save, discard, or cancel before it opens, creates, or closes another note.
 
 If another program changes a file after you open it, Save stops and offers Save As. Your text stays in the editor.
 
@@ -165,7 +165,7 @@ In the browser, notes are stored in this browser for this site. They are not fil
 
 ## Supported Markdown
 
-MDEditor supports:
+MDEdit supports:
 
 - Headings, levels 1 to 6
 - Paragraphs
@@ -176,17 +176,17 @@ MDEditor supports:
 - Fenced code blocks with light syntax tinting
 - Horizontal rules
 
-MDEditor does not support tables, images, HTML, reference links, footnotes, math, or underlined (setext) headings. That syntax shows as plain text and stays unchanged in the file.
+MDEdit does not support tables, images, HTML, reference links, footnotes, math, or underlined (setext) headings. That syntax shows as plain text and stays unchanged in the file.
 
 ## Limits
 
 - A note can hold up to 16 MiB of Markdown.
 - A note can hold up to 4,095 different link addresses and code-block languages.
-- MDEditor does not yet support right-to-left text or input-method composition shown inline.
+- MDEdit does not yet support right-to-left text or input-method composition shown inline.
 
 ## Getting the examples back
 
 These examples appear when the library is empty.
 
-- **Desktop app:** the library is the folder `Documents/MDEditor` in your home folder. To get the examples back, move every file out of that folder and start MDEditor again without a file.
+- **Desktop app:** the library is the folder `Documents/MDEdit` in your home folder. To get the examples back, move every file out of that folder and start MDEdit again without a file.
 - **Browser:** clear this site's data in your browser and reload the page. Clearing site data also removes every other note saved here.

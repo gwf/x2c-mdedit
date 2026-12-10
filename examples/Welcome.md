@@ -1,12 +1,12 @@
-# Welcome to MDEditor
+# Welcome to MDEdit
 
-MDEditor is a Markdown editor that shows your writing formatted while you type. The file underneath stays plain Markdown, so it works in any other tool.
+MDEdit is a Markdown editor that shows your writing formatted while you type. The file underneath stays plain Markdown, so it works in any other tool.
 
 These example documents were added because this library was empty. Edit them, duplicate them, or ignore them. They are ordinary notes.
 
 ## Start here
 
-- **MDEditor Guide** explains every control, shortcut, and limit.
+- **MDEdit Guide** explains every control, shortcut, and limit.
 - **Reference** holds the **Markdown Sampler**, which shows each kind of formatting the editor supports, and **Long Document**, a large note for scrolling, Find, and performance checks.
 - **Work**, **Personal**, and their subfolders hold short everyday notes: a meeting, a launch plan, a reading list, a trip, and a recipe.
 - **Archive** is an empty folder.

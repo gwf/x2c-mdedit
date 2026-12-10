@@ -372,7 +372,7 @@ int main(void) {
   for (MdNoteNode node = fresh.notes.root ? fresh.notes.root.children : NULL; node; node = node.next)
     listing = listing + (node.directory ? "+" : "") + node.name + "|";
   expect(top_folders >= 3 && MD_EXAMPLE_FOLDER_COUNT > top_folders &&
-    !strcmp(listing, "+Archive|+Personal|+Reference|+Work|MDEditor Guide.md|Welcome.md|scratch.md|"),
+    !strcmp(listing, "+Archive|+Personal|+Reference|+Work|MDEdit Guide.md|Welcome.md|scratch.md|"),
     %"the sidebar lists the example folders before the root notes: $listing");
   // Expanding nested folders loads their notes and subfolders.
   MdNoteNode work = NULL, archive = NULL;
@@ -447,9 +447,9 @@ int main(void) {
     Path home = Path.join(location, "home");
     home.make_dirs();
     String notes = md_notes_folder(home);
-    expect(notes && !strcmp(notes, Path.join(home, "Documents", "MDEditor")) &&
+    expect(notes && !strcmp(notes, Path.join(home, "Documents", "MDEdit")) &&
       Path.is_dir(notes) && !md_notes_folder(NULL) && !md_notes_folder(""),
-      "the native notes folder is home/Documents/MDEditor");
+      "the native notes folder is home/Documents/MDEdit");
   }
   printf("Notes pane: %d checks, %d failures\n", checks, failures);
   md_document_test_finish(failures != 0);

@@ -64,7 +64,7 @@ two C files to `builds/web/glue/`.
 | `web/md-host.js` | `startEditor(moduleUrl, { canvas, notice, name, ...settings })` loads the Emscripten module. It names a missing feature (Memory64, JSPI, or WebGL 2) in `notice`, installs the input glue, focuses the canvas, and reports an abort or exit in `notice`. |
 
 Link the browser app with both objects and these options, as the example
-Makefile and `md-editor/build-public.py` do:
+Makefile and `build-public.py` in gwf/x2c-mdedit do:
 
 ```sh
 builds/web/glue/browser-input.o builds/web/glue/canvas-resize.o \

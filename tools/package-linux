@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+version=$1
+notices=$2
+arch=$(dpkg --print-architecture)
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/applications" "$root/usr/share/doc/mdedit"
+install -m 0755 builds/mdedit "$root/usr/bin/mdedit"
+strip --strip-unneeded "$root/usr/bin/mdedit"
+cp -R "$notices" "$root/usr/share/doc/mdedit/"
+cat > "$root/DEBIAN/control" <<CONTROL
+Package: mdedit
+Version: $version
+Section: editors
+Priority: optional
+Architecture: $arch
+Maintainer: Gary William Flake <489848+gwf@users.noreply.github.com>
+Depends: libc6 (>= 2.39), libglib2.0-0t64, libx11-6, libgl1, zenity, xdg-utils
+Homepage: https://flake.org/apps/mdedit/
+Description: Markdown editor that formats as you type
+ Edit plain Markdown files with formatting shown in place.
+CONTROL
+cat > "$root/usr/share/applications/org.flake.mdedit.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=MDEdit
+Comment=Edit Markdown with formatting shown as you type
+Exec=mdedit %f
+Terminal=false
+Categories=Office;TextEditor;
+MimeType=text/markdown;
+DESKTOP
+mkdir -p builds/dist
+dpkg-deb --root-owner-group --build "$root" "builds/dist/mdedit-linux-$arch.deb"

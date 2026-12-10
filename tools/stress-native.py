@@ -30,7 +30,7 @@ def main():
     parser.add_argument('--repository', action='append', type=Path, default=[])
     options = parser.parse_args()
     BUILD.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(APP.parent / 'packages/md_edit', BUILD / 'md_edit',
+    shutil.copytree(APP / 'packages/md_edit', BUILD / 'md_edit',
                     dirs_exist_ok=True, ignore=shutil.ignore_patterns('builds', '__pycache__'))
     cache = BUILD / 'cache'
     run(['make', '-C', BUILD / 'md_edit', 'build', f'X2C={X2C}',
@@ -42,12 +42,13 @@ def main():
                         '--package-dir', str(PACKAGES), '-I', str(INCLUDE),
                         '--c-include-dir', str(INCLUDE), '--x-include-dir', str(APP),
                         '--c-include-dir', str(APP), '--build-dir', str(BUILD / 'stress-obj'),
-                        '--output', str(BUILD / 'stress-tests'), 'stress-tests.x',
+                        '--x-include-dir', str(APP / 'tests'), '--c-include-dir', str(APP / 'tests'),
+                        '--output', str(BUILD / 'stress-tests'), 'tests/stress-tests.x',
                         'app.x', 'document.x', 'document-platform.c', 'native-diagnostics.c',
                         'style-config.x', 'style-storage.c'], cwd=APP, env=environment,
                        stdout=log, stderr=subprocess.STDOUT, check=True)
     mode = '--native' if sys.platform == 'darwin' and not options.offscreen else '--offscreen'
-    directories = [APP.parent, APP, *options.repository]
+    directories = [APP, APP / 'docs', *options.repository]
     documents = sorted({path.resolve() for directory in directories for path in directory.glob('*.md')})
     with (BUILD / 'stress-results.log').open('w') as log:
         result = subprocess.run([str(BUILD / 'stress-tests'), mode, *map(str, documents)], cwd=APP,

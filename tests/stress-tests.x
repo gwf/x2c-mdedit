@@ -193,7 +193,7 @@ int main(int argc, char **argv) {
   Pool.open();
   defer Pool.close();
   bool native = argc > 1 && !strcmp(argv[1], "--native");
-  if (native) window = App.open(title: "MDEditor stress fixture", width: 820,
+  if (native) window = App.open(title: "MDEdit stress fixture", width: 820,
     height: 620, hidden: true, continuous: true);
   else offscreen = Offscreen.open(820, 620);
   defer { if (window) window.close(); else offscreen.close(); }
