@@ -1,5 +1,5 @@
-import "x2cui" with App, Ui, Offscreen, TextField, AppExit, AppExitRequest;
-import "file_store" with FileStore, FileStoreOptions, FileOp, FileResult;
+import "x2cui" with App, Ui, Offscreen, TextField, AppExit, AppExitRequest, AppMenu;
+import "file_store" with FileStore, FileStoreOptions, FileOp, FileResult, FileVersion;
 import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdInput, MdFileMenu,
   MD_SOURCE_CAP, MD_FULL_BLEED, MdAppearance, MdAppearancePreset, MdPresetCatalog,
   MdPresetRequest, MD_PRESET_NAME_SIZE, MD_PRESET_NONE, MD_PRESET_SELECT,
@@ -10,6 +10,7 @@ import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdInput, MdFile
 #include "platform.h"
 #include "native-diagnostics.h"
 #include "style-config.x"
+#include "style-storage.h"
 
 // One example note: a path relative to the library and its Markdown text.
 typedef struct MdExample { const char *name, *text; } MdExample;
@@ -24,12 +25,16 @@ class MdApp struct {
   MdEditorOptions options;
   MdStyleConfig styles;
   MdPresetCatalog catalog;
-  char *style_snapshot;
-  bool style_config_unreadable, style_warning;
+  FileStore style_store;
+  FileVersion style_version;
+  FileOp style_operation;
+  MdStyleConfig saving_style;
+  bool style_warning;
   unsigned notice_revision;
   double notice_until;
   MdFile file;
   App window;
+  AppMenu menu;
   AppExit exit;
   uint64_t exit_id;
   char *published_title;
@@ -73,7 +78,10 @@ void MdApp.close(MdApp state) {
   state.example_store.close();
   state.free_seed_jobs();
   if (state.styles.items) state.styles.items.free();
-  free(state.style_snapshot);
+  state.style_operation.close();
+  state.style_version.close();
+  state.style_store.close();
+  if (state.saving_style.items) state.saving_style.items.free();
   state.file.close();
   free(state.published_title);
   xfree(state);
@@ -86,23 +94,91 @@ static void MdApp.publish_styles(MdApp state) {
   state.options.presets = &state.catalog;
 }
 
-void MdApp.load_styles(MdApp state) {
+void MdApp.load_styles(MdApp state, String app_id) {
   state.styles = md_style_config_new();
-  char *text = NULL;
-  int status = md_style_read(&text);
-  Pool.open();
-  defer Pool.close();
-  if (status < 0 || (status > 0 && !md_style_config_load(String.new(text), state.styles))) {
-    state.styles.items.free();
-    state.styles = md_style_config_new();
-    state.style_config_unreadable = status < 0;
-    state.style_warning = true;
+  state.publish_styles();
+  state.style_operation = FileStore.preferences(app_id);
+  state.poll_styles();
+}
+
+static bool MdApp.restore_styles(MdApp state, String text) {
+  MdStyleConfig catalog = md_style_config_new();
+  if (!md_style_config_load(text, catalog)) {
+    catalog.items.free();
+    return false;
   }
-  state.style_snapshot = text;
-  MdApp.publish_styles(state);
+  state.styles.items.free();
+  state.styles = catalog;
+  state.publish_styles();
+  return true;
+}
+
+// Copy the previous installation's catalog only when the new store is empty.
+// A competing window can finish the migration before our conditional create.
+static void MdApp.migrate_styles(MdApp state) {
+  char *legacy = NULL;
+  int status = md_legacy_styles(&legacy);
+  defer free(legacy);
+  if (!status) return;
+  state.style_warning = status < 0 || !state.restore_styles(String.new(legacy));
+  if (!state.style_warning)
+    state.style_operation = state.style_store.create("styles.json", legacy, strlen(legacy));
+}
+
+static void MdApp.read_styles(MdApp state, const FileResult *result) {
+  if (result.status == <not-found>) { state.migrate_styles(); return; }
+  if (result.status != <ok>) { state.style_warning = true; return; }
+  state.style_version = result.version.copy();
+  state.style_warning = memchr(result.bytes, 0, result.length) ||
+    !state.restore_styles(String.new_len((const char *)result.bytes, result.length));
+}
+
+static void MdApp.styles_written(MdApp state, const FileResult *result) {
+  bool requested = state.saving_style.items != NULL;
+  if (result.status == <ok>) {
+    state.style_version.close();
+    state.style_version = result.version.copy();
+    state.style_warning = false;
+    if (requested) {
+      state.styles.items.free();
+      state.styles = state.saving_style;
+      state.saving_style.items = NULL;
+      state.publish_styles();
+      state.editor.finish_preset_request(NULL);
+    }
+  } else if (requested) {
+    state.saving_style.items.free();
+    state.saving_style.items = NULL;
+    state.editor.finish_preset_request(result.status == <conflict>
+      ? "Styles changed in another window. Reload to get the latest catalog."
+      : "Could not save styles. Try again.");
+  } else if (result.status == <conflict>) {
+    state.style_operation = state.style_store.read("styles.json", INT_MAX);
+  } else {
+    state.file.message(<warning>, "Your previous styles are available, but could not be transferred to preferences.");
+  }
+}
+
+static void MdApp.poll_styles(MdApp state) {
+  while (state.style_operation && state.style_operation.poll() == <done>) {
+    auto FileOp operation = state.style_operation;
+    state.style_operation = NULL;
+    const FileResult *result = operation.result();
+    if (result.kind == <open>) {
+      if (result.status != <ok>) { state.style_warning = true; return; }
+      state.style_store = operation.take_store();
+      state.style_operation = state.style_store.read("styles.json", INT_MAX);
+    } else if (result.kind == <read>) state.read_styles(result);
+    else state.styles_written(result);
+  }
 }
 
 static void MdApp.handle_style_request(MdApp state, const MdPresetRequest *request) {
+  if (state.style_operation || !state.style_store) {
+    state.editor.finish_preset_request(state.style_operation
+      ? "Styles are busy. Try again." : "Style storage is unavailable.");
+    return;
+  }
   Pool.open();
   defer Pool.close();
   MdStyleConfig candidate = state.styles;
@@ -110,32 +186,22 @@ static void MdApp.handle_style_request(MdApp state, const MdPresetRequest *reque
   if (state.styles.items.length)
     candidate.items.append(state.styles.items.bytes, state.styles.items.length);
   const char *error = md_style_config_apply(candidate, request);
-  char *snapshot = NULL;
   if (!error) {
     try {
-      snapshot = strdup(md_style_config_json(candidate));
-      int status = !snapshot ? MD_STYLE_WRITE_FAILED
-        : state.style_config_unreadable ? md_style_replace(snapshot)
-        : md_style_write(state.style_snapshot, snapshot);
-      if (status == MD_STYLE_WRITE_CONFLICT)
-        error = "Styles changed in another window. Reload to get the latest catalog.";
-      else if (status != MD_STYLE_WRITE_SAVED) error = "Could not save styles. Try again.";
+      String json = md_style_config_json(candidate);
+      state.style_operation = state.style_version
+        ? state.style_store.replace("styles.json", state.style_version, json, json.len())
+        : state.style_store.create("styles.json", json, json.len());
     }
     catch %(*): { error = "Could not save styles. Try again."; }
   }
   if (error) {
     candidate.items.free();
-    free(snapshot);
-  } else {
-    free(state.style_snapshot);
-    state.style_snapshot = snapshot;
-    state.style_config_unreadable = false;
-    state.style_warning = false;
-    state.styles.items.free();
-    state.styles = candidate;
-    MdApp.publish_styles(state);
+    state.editor.finish_preset_request(error);
+    return;
   }
-  state.editor.finish_preset_request(error);
+  state.saving_style = candidate;
+  state.poll_styles();
 }
 
 void MdApp.command(MdApp state, Symbol command) {
@@ -392,6 +458,7 @@ static void MdApp.show_first_example(MdApp state, const char *first) {
 
 void MdApp.poll(MdApp state) {
   bool modal = state.file.dialog != 0;
+  state.poll_styles();
   state.tick_examples();
   state.file.tick();
   if (modal && !state.file.dialog) state.editor.restore_focus();
@@ -406,7 +473,7 @@ void MdApp.poll(MdApp state) {
     state.exit.respond(state.exit_id, state.file.exit_response);
     state.file.exit_response = 0;
   }
-  state.exit.set_unsaved(state.file.dirty() || state.file.phase == <write> ||
+  state.exit.set_unsaved(state.saving_style.items || state.file.dirty() || state.file.phase == <write> ||
     state.file.phase == <probe>);
 }
 
@@ -437,6 +504,8 @@ static void MdApp.stop_naming(MdApp state) {
 
 void MdApp.draw(MdApp state, Ui ui) {
   state.poll();
+  if (state.menu && state.menu.draw() && !state.file.dialog && !state.notes.picker)
+    state.editor.open_settings();
   // The preceding canvas must finish before its editor is released.
   bool replaced = state.file.replaced;
   if (replaced) {
@@ -513,9 +582,9 @@ void MdApp.draw(MdApp state, Ui ui) {
   state.draw_file_dialog(ui);
   state.notes.draw_picker(ui);
   if (state.file.replaced || state.result.changed) ui.request_redraw();
-  if (state.file.busy() || state.example_operation) ui.request_wakeup(0.02);
+  if (state.file.busy() || state.example_operation || state.style_operation) ui.request_wakeup(0.02);
   if (state.window) state.publish_title();
-  if (state.exit) state.exit.set_unsaved(state.file.dirty() || state.file.phase == <write> ||
+  if (state.exit) state.exit.set_unsaved(state.saving_style.items || state.file.dirty() || state.file.phase == <write> ||
     state.file.phase == <probe>);
 }
 
@@ -551,6 +620,17 @@ bool md_reconcile(void *data) {
 void md_sync_owner(Ui ui, void *data) {
   MdApp state = data;
   state.editor.sync_focus(ui);
+  if (state.menu) {
+    bool selection = state.result.cursor != state.result.anchor;
+    bool writable = !state.options.read_only && !state.file.dialog && !state.notes.naming;
+    state.menu.target(state.editor.focus_id);
+    state.menu.enable(<undo>, writable && state.result.can_undo);
+    state.menu.enable(<redo>, writable && state.result.can_redo);
+    state.menu.enable(<cut>, writable && selection);
+    state.menu.enable(<copy>, selection);
+    state.menu.enable(<paste>, writable);
+    state.menu.enable(<select-all>, state.file.text.buffer[0] != 0);
+  }
 }
 
 // Matches the editor command bar's quiet icon tools.
@@ -625,6 +705,7 @@ static void MdApp.draw_notes(MdApp state, Ui ui) {
   state.options.file_menu = &menu;
   state.options.sidebar_toggle = !state.notes.open;
   bool settings_open = state.editor.appearance_open;
+  state.editor.edit_menu = state.menu;
   state.result = state.editor.draw(ui, "notes", markdown.buffer,
                                    markdown.capacity, state.options);
   state.options.file_menu = NULL;

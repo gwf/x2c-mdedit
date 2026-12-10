@@ -202,10 +202,15 @@ or a saved style. Choose **Custom…** to open the style editor. Changes preview
 live. Enter a name and choose **Save style** to add it to the menu. The menu
 offers **Edit current style…**, **Rename current style…**, and
 **Delete current style…** when a saved style is active. The demo remembers the
-selected style and saves the catalog in `~/Library/Application Support/md-edit/styles.json` on macOS
-and in `localStorage` in the browser. The browser keeps a catalog per origin.
-If the stored catalog cannot be read, the demo says so once, uses the default
-styles, and replaces the stored catalog the next time you save a style.
+selected style in `styles.json`. On macOS, the file is in
+`~/Library/Application Support/org.flake.mdedit/`. On Linux, it is in
+`$XDG_CONFIG_HOME/org.flake.mdedit/`, with `~/.config` as the default
+config directory. The browser uses the `org.flake.mdedit` IndexedDB
+database for the current origin. On first use, MDEdit copies an existing
+catalog from the previous native location or browser localStorage.
+If the JSON is unreadable, MDEdit shows the default styles and can replace
+the catalog when you explicitly save a style. If another window changed
+the catalog first, MDEdit reports a conflict. Reload to use that catalog.
 
 To change the default appearance, select **Default**, then choose
 **Edit Default…** and **Save Default**. **Restore factory style** previews

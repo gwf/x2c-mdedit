@@ -12,6 +12,8 @@ canvas { width:100%; height:100%; display:block; outline:none; }
 <canvas id="canvas" tabindex="0" aria-label="Markdown editor"></canvas>
 <div id="notice" role="status">Loading MDEdit...</div>
 <script type="module">
+import {showAppFailure} from './app-support.js';
+import {appIdentity} from './app-identity.js';
 import { startEditor } from './md-host.js?v=@MD_EDIT_BUILD@';
 const canvas = document.querySelector('#canvas');
 const build = '@MD_EDIT_BUILD@';
@@ -30,16 +32,16 @@ canvas.addEventListener('keydown', event => {
     event.preventDefault();
 }, true);
 startEditor(`./mdedit.js?v=${build}`, {
-  canvas, notice, name: 'MDEdit',
+  canvas, notice, name: appIdentity.name,
+  onFailure(message, cause) { showAppFailure(notice, appIdentity, message, cause); },
   arguments: [...(file ? ['--file', file] : []), ...(welcome ? ['--welcome'] : []),
               ...(dark ? ['--dark'] : [])],
   locateFile(file, prefix) { return `${prefix}${file}?v=${build}`; },
   onExit(code) {
     canvas.hidden = true;
     notice.hidden = false;
-    notice.textContent = code === 0
-      ? 'MDEdit is closed. Reload this page to open it again.'
-      : `MDEdit stopped (exit code ${code}). Reload this page to restart it.`;
+    if (code === 0) notice.textContent = 'MDEdit is closed. Reload this page to open it again.';
+    else showAppFailure(notice, appIdentity, `MDEdit stopped (exit code ${code}).`);
   }
 });
 </script>

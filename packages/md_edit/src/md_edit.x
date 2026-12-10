@@ -1,4 +1,4 @@
-import "x2cui" with Ui, TextField;
+import "x2cui" with Ui, TextField, AppMenu;
 #include "style-fonts.h"
 
 module {

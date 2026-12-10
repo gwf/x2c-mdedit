@@ -1,4 +1,5 @@
-import "x2cui" with AppExit, AppExitSupport;
+import "x2cui" with AppExit, AppExitSupport, AppMenu;
+#include "app-identity.h"
 #include "app.x"
 #include "tests.x"
 #include "model-tests.x"
@@ -9,6 +10,10 @@ import "x2cui" with AppExit, AppExitSupport;
 int md_native_check(MdApp state);
 
 int main(int argc, char **argv) {
+  if (argc == 2 && !strcmp(argv[1], "--version")) {
+    printf("%s %s\n", APP_NAME, APP_VERSION);
+    return 0;
+  }
   // The browser reports its theme because CUI cannot read that preference.
   bool dark = argc > 1 && !strcmp(argv[argc - 1], "--dark") &&
     !(argc == 3 && !strcmp(argv[1], "--file"));
@@ -46,13 +51,18 @@ int main(int argc, char **argv) {
     state.seed_examples(md_examples, MD_EXAMPLE_COUNT, md_example_folders,
       MD_EXAMPLE_FOLDER_COUNT, !filename);
   state.open_welcome = welcome && !filename;
-  state.load_styles();
+  state.load_styles(APP_ID);
   cui_vec2 minimum = md_window_minimum();
-  App app = auto App.open(title: "MDEdit", width: 1040, height: 820,
+  App app = auto App.open(title: APP_NAME, app_id: APP_ID, width: 1040, height: 820,
     min_width: (int)minimum.x, min_height: (int)minimum.y,
     theme: dark ? CUI_THEME_DARK : CUI_THEME_LIGHT, follow_system_theme: !dark);
   app.set_title_visible(false);
   state.window = app;
+  auto AppMenu menu = AppMenu.open(app, String.new(APP_NAME), String.new(APP_VERSION), true);
+  // Control-A is the editor's start-of-line binding. Its standard Edit
+  // commands use Super; built-in fields retain their platform bindings.
+  menu.custom_modifier(CUI_MOD_SUPER);
+  state.menu = menu;
   // x2cui handles deferred close and quit on macOS and in browsers. Other
   // native hosts close the window directly, without an unsaved-changes prompt.
   AppExitSupport exit_support = app.exit_support();
@@ -62,7 +72,8 @@ int main(int argc, char **argv) {
   MdInput input = auto MdInput.new(app.ui());
   input.needs_reconcile = md_reconcile;
   input.after_frame = md_sync_owner;
-  while (app.frame()) input.draw(draw, route, state);
+  while (menu.frame()) input.draw(draw, route, state);
+  state.menu = NULL;
   state.exit = NULL;
   state.window = NULL;
   return 0;

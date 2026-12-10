@@ -1,0 +1,35 @@
+{
+  "id": "org.flake.mdedit",
+  "slug": "mdedit",
+  "name": "MDEdit",
+  "version": "0.1.0",
+  "homepage": "https://flake.org/apps/mdedit/",
+  "description": "Markdown editor that formats as you type\nEdit plain Markdown files with formatting shown in place.",
+  "linux": {
+    "section": "editors",
+    "categories": [
+      "Office",
+      "TextEditor"
+    ],
+    "dependencies": [
+      "libc6 (>= 2.39)",
+      "libglib2.0-0t64",
+      "libx11-6",
+      "libgl1",
+      "zenity",
+      "xdg-utils"
+    ],
+    "maintainer": "Gary William Flake <489848+gwf@users.noreply.github.com>",
+    "comment": "Edit Markdown with formatting shown as you type",
+    "mime_types": [
+      "text/markdown"
+    ]
+  },
+  "web_exclude": [
+    "serve.py"
+  ],
+  "downloads": [
+    "mdedit-macos-arm64.zip",
+    "mdedit-linux-amd64.deb"
+  ]
+}

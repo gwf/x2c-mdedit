@@ -234,7 +234,8 @@ typedef struct MdEditor {
   int mods;
   Symbol (*keymap)(void *, const cui_input_event *, MdCommand *);
   void *keymap_user;
-  bool block_menu_open, appearance_open, reconcile;
+  bool block_menu_open, appearance_open, settings_requested, reconcile;
+  AppMenu edit_menu; // Optional host menu for the document canvas.
   cui_rect controls[5], format_control, component_rect;
   bool source_view, auto_hide, toolbar_hidden;
   cui_rect toolbar_rect, view_control, numbered_control,
@@ -395,6 +396,7 @@ static void MdEditor.draw_document_frame(MdEditor e, Ui ui, float height) {
       ui.disabled (e.disabled)
         ui.canvas_input("paper", CUI_FILL, CUI_PX(canvas_height),
                         paint, &e, sizeof e);
+      if (e.edit_menu) e.edit_menu.context("document-edit");
     }
   }
 }
