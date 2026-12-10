@@ -29,7 +29,9 @@ async function run() {
     assert.equal((await landing.goto(root.href)).status(), 200);
     assert.equal(await landing.locator('h1').innerText(), 'MDEdit');
     assert.equal(await landing.locator('#guide h3').count(), 3);
-    assert(await landing.locator('.intro + #stage > #editor').isVisible());
+    assert(await landing.locator('.intro + .forms + #stage > #editor').isVisible());
+    assert.deepEqual(await landing.locator('.forms strong').allInnerTexts(),
+      ['WebAssembly app', 'Native app', 'x2c component']);
     const install = landing.locator('#guide + #install');
     for (const [heading, file] of [['Install on macOS', 'mdedit-macos-arm64.zip'],
                                    ['Install on Ubuntu', 'mdedit-linux-amd64.deb']]) {
@@ -54,6 +56,14 @@ async function run() {
     await frame.locator('#canvas').click({position:{x:box.width * 0.6, y:box.height * 0.5}});
     await landing.keyboard.type('x');
     await frame.waitForFunction(() => document.title === 'Welcome.md * - MDEdit', null, {timeout:10000});
+
+    // A later visit opens Welcome.md again, although the library already has notes.
+    const again = await ctx.newPage();
+    again.on('pageerror', e => errors.push(e.message));
+    await again.goto(root.href);
+    const second = await (await again.locator('#editor').elementHandle()).contentFrame();
+    await second.waitForFunction(() => document.title === 'Welcome.md - MDEdit', null, {timeout:60000});
+    await again.close();
 
     // Full page fills the window below the back bar and returns to the guide.
     await landing.locator('#open-view').click();

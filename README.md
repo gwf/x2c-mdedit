@@ -1,6 +1,12 @@
 # MDEdit
 
-Write Markdown on macOS, on Linux, or in a browser, and see it formatted as you type. The file underneath stays plain Markdown. A sidebar lists your notes and folders, Find searches the current note, and Source view shows the Markdown itself. The editor is also a reusable x2c component, [`md_edit`](packages/md_edit/README.md), that other x2cui hosts can embed.
+A Markdown editor that formats as you type, written in x2c. The same source builds three things:
+
+- **A WebAssembly app** that runs in the browser. [Try it on flake.org](https://flake.org/apps/mdedit/).
+- **A native app** for macOS and Linux that edits Markdown files in your own folders.
+- **An x2c component**, the [`md_edit` package](packages/md_edit/README.md), that embeds the editor in any x2cui program. [`embed/`](embed/README.md) shows a minimal host.
+
+The file underneath always stays plain Markdown. The app adds a sidebar for notes and folders, Find, and a Source view of the Markdown itself.
 
 **Download MDEdit** · [Mac (Apple Silicon ZIP)](https://flake.org/downloads/mdedit/mdedit-macos-arm64.zip) · [Linux (Ubuntu 24.04 x86-64 DEB)](https://flake.org/downloads/mdedit/mdedit-linux-amd64.deb)
 
@@ -27,7 +33,7 @@ With the toolchain installed, run either command from the repository root.
 
 On macOS, `make native` builds `builds/MDEdit.app` and the development executable `builds/mdedit`. On Linux, it builds `builds/mdedit`.
 
-`make web-build` writes the static site to `builds/site/`. Its `index.html` is the landing page. Open `app.html` for the editor alone. Add `?file=notes.md` to open a named browser note. The editor uses WebAssembly Memory64, JSPI, and WebGL 2. We test with Chrome.
+`make web-build` writes the static site to `builds/site/`. Its `index.html` is the landing page. Open `app.html` for the editor alone. Add `?file=notes.md` to open a named browser note, or `?welcome` to open Welcome.md on every visit, as the landing page does. The native app accepts `--welcome` for the same behavior. The editor uses WebAssembly Memory64, JSPI, and WebGL 2. We test with Chrome.
 
 `embed/` is a separate host that embeds the editor beside its own title field. Run `make -C embed run` for native or `make -C embed web-serve` for the browser version on port 4401. See the [embed demo](embed/README.md).
 

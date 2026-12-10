@@ -14,6 +14,12 @@ h1,h2 { font-family:Georgia,"Times New Roman",serif; font-weight:normal }
 h1 { font-size:clamp(4rem,8vw,7rem); line-height:1; letter-spacing:-.075em }
 .intro p, .tools p, .guide-grid p, footer { color:var(--quiet) }
 .intro p { font-size:clamp(.9rem,1.55vw,1.1rem); line-height:1.45 }
+.forms { display:grid; grid-template-columns:repeat(3,1fr); gap:clamp(14px,3vw,40px); list-style:none; margin:0 0 20px; padding:14px 0 0; border-top:1px solid var(--rule) }
+.forms li { display:grid; gap:2px; font-size:.88rem; color:var(--quiet) }
+.forms strong { color:var(--accent); font-weight:600; font-size:.95rem }
+.forms a { text-decoration:none }
+.forms a:hover strong { text-decoration:underline }
+.forms code { color:var(--ink); font:.9em ui-monospace,monospace }
 .guide-grid code, .library code { color:var(--ink); font:.9em ui-monospace,monospace }
 .guide-grid strong { color:var(--ink); font-weight:600 }
 .downloads { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(20px,4vw,56px); margin-top:20px }
@@ -46,6 +52,7 @@ footer { border-top:1px solid var(--rule); padding:20px 0 28px; font-size:.83rem
   .downloads { grid-template-columns:1fr }
   .intro { flex-wrap:wrap; gap:8px 22px }
   .intro p { font-size:.88rem }
+  .forms { grid-template-columns:1fr; gap:10px }
   #stage { height:clamp(320px,62svh,520px) }
   .tools { gap:0 16px }
   .guide-grid { grid-template-columns:1fr; gap:16px }
@@ -55,7 +62,7 @@ footer { border-top:1px solid var(--rule); padding:20px 0 28px; font-size:.83rem
 #back-view { display:none }
 .full-view body { overflow:hidden }
 .full-view #stage { position:fixed; inset:40px 0 0; z-index:1; height:auto; border:0; border-top:1px solid var(--rule) }
-.full-view :is(.masthead,.intro,#install,.tools,#guide,footer) { display:none }
+.full-view :is(.masthead,.intro,.forms,#install,.tools,#guide,footer) { display:none }
 .full-view #back-view {
   display:block; position:fixed; top:6px; left:12px; padding:4px 10px;
   border:1px solid var(--rule); border-radius:5px; background:var(--paper);

@@ -42,6 +42,8 @@ class MdApp struct {
   MdSeedJob *seed_jobs;
   int seed_count, seed_next;
   bool example_open_first, seed_checked;
+  // Opens the first example even when the library already has notes.
+  bool open_welcome;
 } *;
 
 protocol Cleanup(MdApp);
@@ -349,7 +351,15 @@ static void MdApp.tick_examples(MdApp state) {
   }
   if (!state.seed_checked) {
     auto Array names = operation.names();
-    if (!state.library_empty(names) || !state.plan_seed()) { state.finish_examples(); return; }
+    if (!state.library_empty(names) || !state.plan_seed()) {
+      const char *first = state.examples[0].name;
+      bool show = state.open_welcome && state.example_open_first;
+      bool present = false;
+      foreach (String name in names) if (!strcmp(name, first)) present = true;
+      state.finish_examples();
+      if (show && present) state.show_first_example(first);
+      return;
+    }
     state.seed_checked = true;
   } else state.seed_next++;
   state.example_store = state.example_store.close();
@@ -361,14 +371,23 @@ static void MdApp.tick_examples(MdApp state) {
   const char *first = state.examples[0].name;
   bool open_first = state.example_open_first;
   state.finish_examples();
-  if (open_first && !strchr(first, '/') && !state.file.name && !state.file.dirty() &&
-      !state.file.busy())
-    state.file.open_note(state.file.directory.text(), String.new(first));
+  if (open_first) state.show_first_example(first);
+  else state.show_library();
+}
+
+static void MdApp.show_library(MdApp state) {
   state.notes.open = true;
   if (state.notes.root) {
     free(state.notes.pending_folder);
     state.notes.pending_folder = strdup(state.notes.root.path);
   }
+}
+
+// Opens a top-level example in a clean untitled editor and shows the library.
+static void MdApp.show_first_example(MdApp state, const char *first) {
+  if (!strchr(first, '/') && !state.file.name && !state.file.dirty() && !state.file.busy())
+    state.file.open_note(state.file.directory.text(), String.new(first));
+  state.show_library();
 }
 
 void MdApp.poll(MdApp state) {

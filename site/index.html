@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#141514">
-<meta name="description" content="Write Markdown in your browser and see it formatted as you type. Notes stay in this browser until you save them elsewhere.">
+<meta name="description" content="A Markdown editor that formats as you type, written in x2c. Use it in your browser, as a native app for macOS and Linux, or as a component in your own x2c program.">
 <title>MDEdit — Markdown editor · flake.org</title>
 <link rel="canonical" href="https://flake.org/apps/mdedit/">
 <link rel="stylesheet" href="landing.css">
@@ -14,10 +14,15 @@
   <section aria-labelledby="title">
     <div class="intro">
       <h1 id="title">MDEdit</h1>
-      <p>A Markdown editor that formats as you type.<br>The file underneath stays plain Markdown.</p>
+      <p>A Markdown editor that formats as you type.<br>One x2c source, three ways to use it.</p>
     </div>
+    <ul class="forms" aria-label="Ways to use MDEdit">
+      <li><strong>WebAssembly app</strong><span>Runs right here in your browser. Try it below.</span></li>
+      <li><a href="#install"><strong>Native app</strong></a><span>For macOS and Linux, editing Markdown files in your own folders.</span></li>
+      <li><a href="https://github.com/gwf/x2c-mdedit/tree/main/packages/md_edit"><strong>x2c component</strong></a><span>The <code>md_edit</code> package embeds the editor in any x2cui program.</span></li>
+    </ul>
     <div id="stage">
-      <iframe id="editor" src="app.html" title="MDEdit Markdown editor" allow="clipboard-read; clipboard-write"></iframe>
+      <iframe id="editor" src="app.html?welcome" title="MDEdit Markdown editor" allow="clipboard-read; clipboard-write"></iframe>
       <button type="button" id="back-view"><span aria-hidden="true">←</span> Back to MDEdit</button>
       <noscript>This editor requires JavaScript and WebAssembly.</noscript>
     </div>

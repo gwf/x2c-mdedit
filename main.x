@@ -13,6 +13,10 @@ int main(int argc, char **argv) {
   bool dark = argc > 1 && !strcmp(argv[argc - 1], "--dark") &&
     !(argc == 3 && !strcmp(argv[1], "--file"));
   if (dark) argc--;
+  // --welcome opens Welcome.md on every launch, not only after seeding.
+  bool welcome = argc > 1 && !strcmp(argv[argc - 1], "--welcome") &&
+    !(argc == 3 && !strcmp(argv[1], "--file"));
+  if (welcome) argc--;
   const char *option = argc == 2 ? argv[1] : "";
   if (!strcmp(option, "--check"))
     return md_model_check() || md_source_model_check() ||
@@ -24,7 +28,7 @@ int main(int argc, char **argv) {
     : argc == 2 && argv[1][0] != '-' ? argv[1] : NULL;
   if ((argc > 1 && !filename && !shot && strcmp(option, "--window-check")) ||
       (filename && !*filename)) {
-    fputs("Usage: mdedit [file.md | --file file.md | --check | --window-check | --shot image.png]\n", stderr);
+    fputs("Usage: mdedit [file.md | --file file.md | --welcome | --check | --window-check | --shot image.png]\n", stderr);
     return !strcmp(option, "--help") ? 0 : 2;
   }
   bool fixture = !strcmp(option, "--window-check") || shot;
@@ -41,6 +45,7 @@ int main(int argc, char **argv) {
   if (md_browser() || folder)
     state.seed_examples(md_examples, MD_EXAMPLE_COUNT, md_example_folders,
       MD_EXAMPLE_FOLDER_COUNT, !filename);
+  state.open_welcome = welcome && !filename;
   state.load_styles();
   cui_vec2 minimum = md_window_minimum();
   App app = auto App.open(title: "MDEdit", width: 1040, height: 820,
