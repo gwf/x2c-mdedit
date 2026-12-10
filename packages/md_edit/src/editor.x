@@ -1298,6 +1298,8 @@ bool MdEditor.event(MdEditor e, Ui ui, const cui_input_event *event) {
   }
   if (e.appearance_open) return heading_track_event(e, ui, event);
   if (e.block_menu_open || e.file_menu_open) return false;
+  if (e.edit_menu && e.edit_menu.presenting() && event.kind == CUI_INPUT_MOUSE_BUTTON)
+    return false;
   if (e.dialog_open()) return MdEditor.dialog_event(e, event);
 
   e.sync_focus(ui);
