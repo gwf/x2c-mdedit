@@ -55,7 +55,7 @@ make web
 
 For a native-only Ubuntu 24.04 build, install `build-essential clang cmake git curl python3 pkg-config libgl-dev libx11-dev libglib2.0-dev`. Run `tools/build-toolchain "$PWD/builds/toolchain" --native-only`, set `X2C_HOME` to that directory, and run `make native-dist`.
 
-The setup script builds the compiler, x2cui, FileStore, and app_update from x2c revision `88f341970a50e614d48f1b35008faa4f13282c0d`. It applies `tools/file-store-move.patch` before building FileStore. The x2cui dependency manifest pins CUI at `532c9c23fcbc`. Use a new destination directory for each install. No sibling source checkout is required. If you build FileStore separately, set `FILE_STORE_PACKAGES` to the package directory that contains it.
+The setup script builds the compiler, x2cui, FileStore, and app_update from x2c revision `16034164dc871e37f74855110bda1923df8ebb80`. It applies `tools/file-store-move.patch` before building FileStore. The x2cui dependency manifest pins CUI at `532c9c23fcbc`. Use a new destination directory for each install. No sibling source checkout is required. If you build FileStore separately, set `FILE_STORE_PACKAGES` to the package directory that contains it.
 
 ## Verify and package
 
