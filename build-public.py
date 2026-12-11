@@ -263,6 +263,8 @@ def main():
     run(['make', '-C', EDITOR_PACKAGE, target, f'X2C={X2C}', f'PACKAGE_DIR={PACKAGES}',
          f'CUI_INCLUDE={INCLUDE}'], BUILD / f'md-edit-{target}.log')
     if args.action == 'build':
+        run([*packaging, 'identity', '--x2cui', X2C, PACKAGE / 'BUNDLE.json',
+             BUILD / 'generated/app-about.h'], BUILD / 'app-about.log')
         native('mdedit', [*MAIN, 'native-window.x', NATIVE_WINDOW_TESTS, UPDATE_INCLUDE / 'app-update-dialog.x'])
         native_receipt()
     elif args.action in {'undo-tests', 'web-undo-tests',
