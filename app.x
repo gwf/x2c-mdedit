@@ -25,10 +25,10 @@ typedef struct MdVisit {
   char draft[33];
 } MdVisit;
 
-static void md_visit_clear(MdVisit *visit) {
-  free(visit->root); free(visit->pin_base);
-  free(visit->location); free(visit->name);
-  *visit = (MdVisit){0};
+static void _clear_visit(MdVisit &visit) {
+  free(visit.root); free(visit.pin_base);
+  free(visit.location); free(visit.name);
+  visit = (MdVisit){0};
 }
 
 class MdApp struct {
@@ -80,9 +80,7 @@ class MdApp struct {
   bool open_welcome;
 } *;
 
-protocol Cleanup(MdApp);
-void MdApp.cleanup(MdApp value) { value.close(); }
-void MdApp.free(MdApp value) { value.close(); }
+void MdApp.free(MdApp state) => state.close();
 
 MdApp MdApp.new(String markdown) {
   auto MdApp state = xcalloc(1, sizeof *state);
@@ -103,7 +101,7 @@ void MdApp.close(MdApp state) {
   if (!state) return;
   state.editor.close();
   state.notes.close();
-  for (int i = 0; i < state.visit_count; i++) md_visit_clear(&state.visits[i]);
+  for (int i = 0; i < state.visit_count; i++) _clear_visit(state.visits[i]);
   state.example_operation.close();
   state.example_store.close();
   state.free_seed_jobs();
@@ -290,7 +288,7 @@ void MdApp.command(MdApp state, Symbol command) {
     if (state.file.busy() || state.file.dialog) return;
     if (!pane.open) pane.open = true;
     if (command == <new-base> || !pane.browsing_pin()) pane.view = MD_VIEW_NOTES;
-    if (!pane.tree()->root) MdApp.set_notes_root(state);
+    if (!pane.tree().root) MdApp.set_notes_root(state);
     if (command == <new-base> && !pane.at_base()) {
       MdApp.stop_naming(state);
       pane.go_base();
@@ -310,7 +308,7 @@ void MdApp.command(MdApp state, Symbol command) {
   if (command == <create>) {
     String name = md_note_name(pane.typed_name());
     if (!name) { state.file.message(<error>, "Note names cannot be empty, start with a dot, or contain a slash."); return; }
-    String folder = String.new(pane.naming_location ? pane.naming_location : pane.tree()->root.path);
+    String folder = String.new(pane.naming_location ? pane.naming_location : pane.tree().root.path);
     if (pane.unique_name(folder, md_note_stem(name)) != name) {
       state.file.message(<error>, %"\"$name\" already exists in this folder.");
       return;
@@ -483,7 +481,7 @@ static bool MdApp.plan_seed(MdApp state) {
       String folder = String.new(state.example_folders[i]);
       int slash = folder.rfind("/");
       String above = slash < 0 ? "" : folder[:slash];
-      if (!strcmp(above, prefix)) children = children + folder[slash + 1:] + "\n";
+      if (above == prefix) children = children + folder[slash + 1:] + "\n";
     }
     if (children.len()) state.add_seed_job(md_location_join(root, prefix), ".folders", children);
   }
@@ -779,9 +777,9 @@ static void MdApp.reload_notes(MdApp state) {
   MdNoteTree *trees[] = {&pane.library, &pane.pinned_folder};
   for (int i = 0; i < 2; i++) {
     MdNoteTree *tree = trees[i];
-    if (tree->root) {
-      free(tree->pending_folder);
-      tree->pending_folder = strdup(tree->root.path);
+    if (tree.root) {
+      free(tree.pending_folder);
+      tree.pending_folder = strdup(tree.root.path);
     }
   }
 }
@@ -1110,8 +1108,8 @@ static void MdApp.record_visit(MdApp state) {
       state.file.busy() || state.file.dialog) return;
   MdNotes pane = state.notes;
   MdNoteTree *tree = pane.tree();
-  const char *root = tree->pending_folder ? tree->pending_folder : tree->root ? tree->root.path : NULL;
-  const char *pin_base = pane.browsing_pin() ? tree->base
+  const char *root = tree.pending_folder ? tree.pending_folder : tree.root ? tree.root.path : NULL;
+  const char *pin_base = pane.browsing_pin() ? tree.base
     : pane.view == MD_VIEW_PIN_DOCUMENT ? pane.pin_document_folder : NULL;
   const char *location = state.file.name ? (state.file.store ? state.file.store.location : state.file.location) : NULL;
   const char *draft = !state.file.name && state.active_session ? state.active_session.id : "";
@@ -1124,11 +1122,12 @@ static void MdApp.record_visit(MdApp state) {
       if (*draft) memcpy(current->draft, draft, 33);
       return;
     }
-    for (int i = state.visit_at + 1; i < state.visit_count; i++) md_visit_clear(&state.visits[i]);
+    for (int i = state.visit_at + 1; i < state.visit_count; i++)
+      _clear_visit(state.visits[i]);
     state.visit_count = state.visit_at + 1;
   }
   if (state.visit_count == MD_NAV_HISTORY) {
-    md_visit_clear(&state.visits[0]);
+    _clear_visit(state.visits[0]);
     memmove(state.visits, state.visits + 1, (MD_NAV_HISTORY - 1) * sizeof(MdVisit));
     state.visit_count--;
   }
@@ -1137,13 +1136,13 @@ static void MdApp.record_visit(MdApp state) {
   *visit = (MdVisit){.view = pane.view, .root = root ? strdup(root) : NULL,
     .pin_base = pin_base ? strdup(pin_base) : NULL, .location = location ? strdup(location) : NULL,
     .name = state.file.name ? strdup(state.file.name) : NULL};
-  if (*draft) memcpy(visit->draft, draft, 33);
+  if (*draft) memcpy(visit.draft, draft, 33);
 }
 
 static int MdApp.visit_in_direction(MdApp state, int direction) {
   for (int i = state.visit_at + direction; i >= 0 && i < state.visit_count; i += direction) {
     MdVisit *visit = &state.visits[i];
-    if (!state.notes.trash.contains_file(visit->location, visit->name)) return i;
+    if (!state.notes.trash.contains_file(visit.location, visit.name)) return i;
   }
   return -1;
 }
@@ -1153,29 +1152,29 @@ static void MdApp.finish_visit(MdApp state) {
   int index = state.pending_visit - 1;
   state.pending_visit = 0;
   MdVisit *visit = &state.visits[index];
-  if (visit->name ? !MdApp.current_file_is(state, visit->location, visit->name) : state.file.name != NULL)
+  if (visit.name ? !MdApp.current_file_is(state, visit.location, visit.name) : state.file.name != NULL)
     return;
   state.visit_at = index;
   MdNotes pane = state.notes;
-  if ((visit->pin_base && pane.pins.loaded && !pane.pins.has_pin(visit->pin_base,
-        visit->view == MD_VIEW_PIN_DOCUMENT ? visit->name : "")) ||
-      (visit->view == MD_VIEW_MODIFIED && !state.has_modified())) {
-    free(visit->pin_base); visit->pin_base = NULL;
-    visit->view = MD_VIEW_NOTES;
+  if ((visit.pin_base && pane.pins.loaded && !pane.pins.has_pin(visit.pin_base,
+        visit.view == MD_VIEW_PIN_DOCUMENT ? visit.name : "")) ||
+      (visit.view == MD_VIEW_MODIFIED && !state.has_modified())) {
+    free(visit.pin_base); visit.pin_base = NULL;
+    visit.view = MD_VIEW_NOTES;
   }
   pane.clear_document_pin();
-  pane.view = visit->view;
-  if (visit->view == MD_VIEW_PIN_DOCUMENT && visit->pin_base && visit->name) {
-    pane.pin_document_folder = strdup(visit->pin_base);
-    pane.pin_document_name = strdup(visit->name);
-  } else if (visit->view == MD_VIEW_PIN_FOLDER && visit->pin_base &&
-      !md_same_location(pane.pinned_folder.base, visit->pin_base)) {
+  pane.view = visit.view;
+  if (visit.view == MD_VIEW_PIN_DOCUMENT && visit.pin_base && visit.name) {
+    pane.pin_document_folder = strdup(visit.pin_base);
+    pane.pin_document_name = strdup(visit.name);
+  } else if (visit.view == MD_VIEW_PIN_FOLDER && visit.pin_base &&
+      !md_same_location(pane.pinned_folder.base, visit.pin_base)) {
     pane.close_pinned_folder();
-    pane.pinned_folder.base = strdup(visit->pin_base);
+    pane.pinned_folder.base = strdup(visit.pin_base);
   }
   MdNoteTree *tree = pane.tree();
-  if (visit->root && (!tree->root || strcmp(tree->root.path, visit->root)))
-    pane.reroot(String.new(visit->root), NULL);
+  if (visit.root && (!tree.root || strcmp(tree.root.path, visit.root)))
+    pane.reroot(String.new(visit.root), NULL);
 }
 
 static void MdApp.step_visit(MdApp state, int direction) {
@@ -1185,17 +1184,17 @@ static void MdApp.step_visit(MdApp state, int direction) {
   state.pending_visit = index + 1;
   MdVisit *visit = &state.visits[index];
   MdSession draft = NULL;
-  if (!visit->name && visit->draft[0])
+  if (!visit.name && visit.draft[0])
     for (MdSession slot = state.sessions; slot; slot = slot.next)
-      if (!slot.name && !strcmp(slot.id, visit->draft)) { draft = slot; break; }
+      if (!slot.name && !strcmp(slot.id, visit.draft)) { draft = slot; break; }
   if (state.sessions_enabled) {
-    if (visit->name || draft)
-      state.session_target(<open>, String.new(visit->location), String.new(visit->name), draft);
+    if (visit.name || draft)
+      state.session_target(<open>, String.new(visit.location), String.new(visit.name), draft);
     else if (state.file.name || state.active_session)
       state.session_target(<new>, NULL, NULL, NULL);
-  } else if (visit->name && !MdApp.current_file_is(state, visit->location, visit->name))
-    state.file.open_note(String.new(visit->location), String.new(visit->name));
-  else if (!visit->name && state.file.name) state.file.command(<new>);
+  } else if (visit.name && !MdApp.current_file_is(state, visit.location, visit.name))
+    state.file.open_note(String.new(visit.location), String.new(visit.name));
+  else if (!visit.name && state.file.name) state.file.command(<new>);
   state.finish_visit();
 }
 
@@ -1233,7 +1232,7 @@ void MdApp.draw(MdApp state, Ui ui) {
   }
   if (state.notes.pins.tick()) ui.request_redraw();
   if (state.notes.pins.op || state.notes.trash.action) ui.request_wakeup(0.02);
-  if (state.notes.tree()->root && !state.file.busy() && state.file.location)
+  if (state.notes.tree().root && !state.file.busy() && state.file.location)
     state.notes.ensure_listed(state.file.location, state.file.name);
   if (state.notes.naming) state.editor.ownership(false);
   if (navigation) {

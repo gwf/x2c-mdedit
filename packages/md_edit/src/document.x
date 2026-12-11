@@ -194,6 +194,15 @@ static void MdUndoImage.clear(MdUndoImage &image) {
   image = (MdUndoImage){0};
 }
 
+module inline void _append_undo_edit(MdHistory &history, MdUndoEdit edit) {
+  edit.previous = history.last;
+  if (edit.previous) edit.previous.next = edit;
+  else history.first = edit;
+  history.last = edit;
+  history.count++;
+  history.bytes += edit.bytes;
+}
+
 static void MdHistory.remove(MdHistory &history, MdUndoEdit edit) {
   if (edit.previous) edit.previous.next = edit.next;
   else history.first = edit.next;
@@ -698,12 +707,9 @@ static void MdDocument.record_edit(MdDocument d, bool typing, bool source, doubl
     MdHistory.remove(d.history, d.history.first);
     d.history.at--;
   }
-  edit.previous = d.history.last;
-  if (d.history.last) d.history.last.next = edit;
-  else d.history.first = edit;
-  d.history.last = d.history.current = edit;
-  d.history.count++; d.history.at++;
-  d.history.bytes += edit.bytes;
+  _append_undo_edit(d.history, edit);
+  d.history.current = edit;
+  d.history.at++;
   if (discarded) MdDocument.reclaim_links(d);
   d.revision++;
   d.group = (MdTypingGroup){typing, source,
