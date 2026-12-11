@@ -4,9 +4,9 @@ import "x2cui" with AppMenu;
 #include "app-update-dialog.x"
 
 void md_run_window(MdApp state, App app) {
-  auto AppMenu menu = AppMenu.open_with_updates(app, APP_NAME, APP_VERSION, true);
-  auto AppUpdateDialog updates = AppUpdateDialog.new(APP_ID, APP_SLUG, APP_HOMEPAGE,
-    APP_VERSION, APP_BUILD, APP_COMMIT);
+  auto AppMenu menu = AppMenu.open_with_updates(app, String.new(APP_NAME), String.new(APP_VERSION), true);
+  auto AppUpdateDialog updates = AppUpdateDialog.new(String.new(APP_ID), String.new(APP_SLUG),
+    String.new(APP_HOMEPAGE), String.new(APP_VERSION), String.new(APP_BUILD), String.new(APP_COMMIT));
   state.updates = updates;
   defer { state.updates = NULL; }
   state.run(app, menu, draw, route);

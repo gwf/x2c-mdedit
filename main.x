@@ -1,3 +1,4 @@
+import "x2cui" with App;
 #include "app-identity.h"
 #include "app.x"
 #include "tests.x"
@@ -56,7 +57,7 @@ int main(int argc, char **argv) {
       MD_EXAMPLE_FOLDER_COUNT, !filename);
   state.open_welcome = welcome && !filename;
   state.start_sessions(filename, session);
-  state.load_styles(APP_ID);
+  state.load_styles(String.new(APP_ID));
   cui_vec2 minimum = md_window_minimum();
   App app = auto App.open(title: APP_NAME, app_id: APP_ID, width: 1040, height: 820,
     min_width: (int)minimum.x, min_height: (int)minimum.y,
