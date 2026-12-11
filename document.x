@@ -23,9 +23,7 @@ class MdFile struct {
   unsigned status_revision, save_revision;
 } *;
 
-protocol Cleanup(MdFile);
-void MdFile.cleanup(MdFile value) { value.close(); }
-void MdFile.free(MdFile value) { value.close(); }
+void MdFile.free(MdFile file) => file.close();
 
 MdFile MdFile.new(size_t capacity, String initial) {
   auto MdFile file = xcalloc(1, sizeof *file);
@@ -294,14 +292,16 @@ void MdFile.submit_save(MdFile file) {
 }
 
 static void MdFile.loaded(MdFile file, const FileResult *result) {
-  if (memchr(result.bytes, 0, result.length) ||
-      !String.new_len(result.bytes, (int)result.length).is_utf8()) {
+  bool has_nul = memchr(result.bytes, 0, result.length) != NULL;
+  String markdown = has_nul ? NULL :
+    String.new_len(result.bytes, (int)result.length);
+  if (has_nul || !markdown.is_utf8()) {
     file.message(<error>, "This file is not NUL-free UTF-8 Markdown. The document was kept.");
     file.dialog = <error>;
     return;
   }
   MdDocument document = auto MdDocument.new();
-  if (!document.load(String.new_len(result.bytes, (int)result.length))) {
+  if (!document.load(markdown)) {
     String reason = "the editor cannot represent this document";
     if (document.limit.kind == <visible>)
       reason = %"visible text requires at least $(document.limit.actual) UTF-8 bytes; limit $(document.limit.maximum)";

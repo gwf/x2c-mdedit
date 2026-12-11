@@ -151,12 +151,12 @@ MdSessionOp *session_checkpoint(MdSession slot, MdFile file, MdEditor editor, fl
     metadata.bytes, metadata.len(), body.bytes, body.len());
 }
 
-static const char *session_field(const char **at, size_t *remaining) {
-  const char *value = *at;
-  const char *end = memchr(value, 0, *remaining);
+static const char *_session_field(const char *&at, size_t &remaining) {
+  const char *value = at;
+  const char *end = memchr(value, 0, remaining);
   if (!end) return NULL;
-  *remaining -= end + 1 - value;
-  *at = end + 1;
+  remaining -= end + 1 - value;
+  at = end + 1;
   return value;
 }
 
@@ -179,10 +179,10 @@ bool session_restore(MdSessionOp *op, MdSession slot, MdFile file, MdEditor edit
   if (intent) {
     const char *at = token + version;
     size_t remaining = intent;
-    const char *target_location = session_field(&at, &remaining);
-    destination = session_field(&at, &remaining);
-    const char *expected = session_field(&at, &remaining);
-    const char *digest = session_field(&at, &remaining);
+    const char *target_location = _session_field(at, remaining);
+    destination = _session_field(at, remaining);
+    const char *expected = _session_field(at, remaining);
+    const char *digest = _session_field(at, remaining);
     if (!target_location || !destination || !expected || !digest || remaining) return false;
     known_save = file.version && slot.matches(target_location, destination) &&
       strcmp(file.version.token, expected) && !strcmp(file.text.text().sha256(), digest);

@@ -444,7 +444,7 @@ static bool md_code_keyword(const char *text, int length) {
   return false;
 }
 
-static cui_color md_code_token(MdEditor e, Ui ui, int start, int *end) {
+static cui_color _code_token(MdEditor e, Ui ui, int start, int &end) {
   MdDocument d = e.document;
   int at = start + 1;
   char c = d.content.text[start];
@@ -484,7 +484,7 @@ static cui_color md_code_token(MdEditor e, Ui ui, int start, int *end) {
       if (d.content.text[next] == '(') color = md_code_tone(e, ui, MD_TONE_SKY);
     }
   }
-  *end = at;
+  end = at;
   return color;
 }
 
@@ -526,7 +526,7 @@ static void paint_placeholder(MdEditor e, Ui ui, cui_rect area) {
 static void advance_tint(MdCodeTint &code, MdEditor e, Ui ui, int at) {
   MdDocument d = e.document;
   while (code.end <= at && code.end < d.content.length)
-    code.color = md_code_token(e, ui, code.end, &code.end);
+    code.color = _code_token(e, ui, code.end, code.end);
 }
 
 static void paint_row(

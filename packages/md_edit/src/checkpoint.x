@@ -212,12 +212,7 @@ bool MdEditor.load_checkpoint(MdEditor editor, const void *bytes, size_t length,
     edit.visible = visible; edit.source = markdown;
     edit.data = xmalloc(payload ? payload : 1);
     edit.bytes = sizeof *edit + (payload ? payload : 1);
-    edit.previous = d.history.last;
-    if (edit.previous) edit.previous.next = edit;
-    else d.history.first = edit;
-    d.history.last = edit;
-    d.history.count++;
-    d.history.bytes += edit.bytes;
+    _append_undo_edit(d.history, edit);
     if (i + 1 == applied) d.history.current = edit;
     get_styles(in, d, (MdStyle *)edit.data, styles);
     const unsigned char *data = take(in, tail);

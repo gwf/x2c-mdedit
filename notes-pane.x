@@ -90,17 +90,17 @@ bool MdNotes.browsing_pin(MdNotes pane) => pane.view == MD_VIEW_PIN_FOLDER && pa
 MdNoteTree *MdNotes.tree(MdNotes pane) =>
   pane.browsing_pin() ? &pane.pinned_folder : &pane.library;
 
-static void md_close_tree(MdNoteTree *tree) {
-  tree->title_operation.close();
-  tree->root.close();
-  free(tree->pending_folder);
-  free(tree->pending_reveal);
-  free(tree->base);
-  *tree = (MdNoteTree){0};
+static void _close_tree(MdNoteTree &tree) {
+  tree.title_operation.close();
+  tree.root.close();
+  free(tree.pending_folder);
+  free(tree.pending_reveal);
+  free(tree.base);
+  tree = (MdNoteTree){0};
 }
 
 void MdNotes.close_pinned_folder(MdNotes pane) {
-  md_close_tree(&pane.pinned_folder);
+  _close_tree(pane.pinned_folder);
   pane.scroll[MD_VIEW_PIN_FOLDER] = 0;
 }
 
@@ -117,8 +117,8 @@ MdNotes MdNotes.new(void) {
 
 void MdNotes.close(MdNotes pane) {
   if (!pane) return;
-  md_close_tree(&pane.library);
-  md_close_tree(&pane.pinned_folder);
+  _close_tree(pane.library);
+  _close_tree(pane.pinned_folder);
   pane.pins.close();
   pane.trash.close();
   free(pane.trash_location); free(pane.trash_name);
@@ -135,12 +135,13 @@ static bool markdown_name(const char *name) {
   return extension && (!strcasecmp(extension, ".md") || !strcasecmp(extension, ".markdown"));
 }
 
-static void append_note(MdNoteNode parent, MdNoteNode *last,
-  String name, String path, bool directory) {
+static void _append_note(
+  MdNoteNode parent, MdNoteNode &last, String name, String path,
+  bool directory) {
   MdNoteNode node = MdNoteNode.new(name, path, directory);
-  if (*last) (*last).next = node;
+  if (last) last.next = node;
   else parent.children = node;
-  *last = node;
+  last = node;
 }
 
 static MdNoteNode find_folder(MdNoteNode folder, const char *path) {
@@ -161,7 +162,7 @@ static bool folder_has(MdNoteNode folder, const char *name) {
 
 /** Returns "stem.md", or "stem 2.md" and so on when the folder already has that name. */
 String MdNotes.unique_name(MdNotes pane, const char *location, String stem) {
-  MdNoteNode folder = find_folder(pane.tree()->root, location);
+  MdNoteNode folder = find_folder(pane.tree().root, location);
   String name = stem + ".md";
   for (int i = 2; folder_has(folder, name); i++) name = %"$stem $i.md";
   return name;
@@ -169,7 +170,7 @@ String MdNotes.unique_name(MdNotes pane, const char *location, String stem) {
 
 /** Adds a note the app just created, keeping the folder sorted. */
 void MdNotes.ensure_listed(MdNotes pane, const char *location, const char *name) {
-  MdNoteNode folder = find_folder(pane.tree()->root, location);
+  MdNoteNode folder = find_folder(pane.tree().root, location);
   if (!folder || !folder.loaded || folder.error || !name || folder_has(folder, name)) return;
   String path = md_browser() ? String.new(name) : Path.join(String.new(location), String.new(name));
   MdNoteNode note = MdNoteNode.new(String.new(name), path, false);
@@ -184,8 +185,8 @@ void MdNotes.ensure_listed(MdNotes pane, const char *location, const char *name)
     shown folder, or of the top folder when location is NULL. */
 void MdNotes.start_naming(MdNotes pane, const char *location) {
   MdNoteTree *tree = pane.tree();
-  if (!tree->root || tree->root.error) return;
-  MdNoteNode folder = location ? find_folder(tree->root, location) : tree->root;
+  if (!tree.root || tree.root.error) return;
+  MdNoteNode folder = location ? find_folder(tree.root, location) : tree.root;
   if (!folder || folder.error) return;
   if (!folder.open) { folder.open = true; if (!folder.loaded) folder.load(); }
   pane.naming = true;
@@ -202,8 +203,6 @@ String MdNotes.typed_name(MdNotes pane) {
   String typed = pane.new_name.text().strip();
   return typed.len() || !pane.suggested_name ? typed : String.new(pane.suggested_name);
 }
-
-void MdNoteNode.load(MdNoteNode node);
 
 // Enumerate only an expanded folder. A browser folder opens its namespace and
 // finishes in MdNoteNode.poll; a native folder does not follow symlinks.
@@ -226,24 +225,24 @@ void MdNoteNode.load(MdNoteNode node) {
         bool directory = S_ISDIR(info.st_mode);
         if (directory != (pass == 0)) continue;
         if (!directory && (!S_ISREG(info.st_mode) || info.st_nlink != 1 || !markdown_name(name))) continue;
-        append_note(node, &last, name, path, directory);
+        _append_note(node, last, name, path, directory);
       }
   } catch %(*): { node.error = strdup("Could not read this folder. Use Reload to retry."); }
 }
 
 void MdNotes.set_root(MdNotes pane, String location) {
   MdNoteTree *tree = pane.tree();
-  tree->title_operation = tree->title_operation.close();
-  tree->title_node = NULL;
-  tree->root.close();
+  tree.title_operation = tree.title_operation.close();
+  tree.title_node = NULL;
+  tree.root.close();
   if (!md_browser()) location = Path.absolute(location);
   int slash = location.rfind("/");
   String name = !md_browser() ? Path.basename(location)
     : slash < 0 ? "Browser notes" : location[slash + 1:];
-  tree->root = MdNoteNode.new(name, location, true);
-  tree->root.open = true;
-  tree->root.load();
-  if (!tree->base) tree->base = strdup(location);
+  tree.root = MdNoteNode.new(name, location, true);
+  tree.root.open = true;
+  tree.root.load();
+  if (!tree.base) tree.base = strdup(location);
 }
 
 static bool md_title_space(char c) => c == ' ' || c == '\t' || c == '\r';
@@ -336,7 +335,7 @@ static void MdNoteNode.poll(MdNoteNode node) {
     // Browser library entries are Markdown documents even without extensions.
     foreach (String name in sorted) {
       if (!strcmp(name, ".folders")) folders = true;
-      if (name[0] != '.') append_note(node, &last, name, name, false);
+      if (name[0] != '.') _append_note(node, last, name, name, false);
     }
     if (folders) node.operation = node.store.read(".folders", 65535);
     else node.loaded = true;
@@ -358,39 +357,39 @@ static void MdNoteNode.poll(MdNoteNode node) {
 // Browser note titles are read one at a time after their folder loads.
 static void MdNotes.tick_titles(MdNotes pane) {
   MdNoteTree *tree = pane.tree();
-  if (tree->title_operation && tree->title_operation.poll() == <done>) {
-    auto FileOp operation = tree->title_operation;
-    tree->title_operation = NULL;
+  if (tree.title_operation && tree.title_operation.poll() == <done>) {
+    auto FileOp operation = tree.title_operation;
+    tree.title_operation = NULL;
     const FileResult *result = operation.result();
-    if (tree->title_node && result.status == <ok>)
-      tree->title_node.title = md_note_title(result.bytes, result.length);
-    tree->title_node = NULL;
+    if (tree.title_node && result.status == <ok>)
+      tree.title_node.title = md_note_title(result.bytes, result.length);
+    tree.title_node = NULL;
   }
-  if (!md_browser() || tree->title_operation || !tree->root) return;
-  MdNoteNode folder = tree->root;
+  if (!md_browser() || tree.title_operation || !tree.root) return;
+  MdNoteNode folder = tree.root;
   MdNoteNode node = untitled_note(folder, &folder);
   if (!node) return;
   node.titled = true;
-  tree->title_node = node;
-  tree->title_operation = folder.store.read(String.new(node.name), 65535);
+  tree.title_node = node;
+  tree.title_operation = folder.store.read(String.new(node.name), 65535);
 }
 
 // Runs before widgets are submitted, so refreshing never frees a drawn label.
 void MdNotes.tick(MdNotes pane) {
   MdNoteTree *tree = pane.tree();
-  if (tree->pending_folder) {
-    pane.set_root(String.new(tree->pending_folder));
-    free(tree->pending_folder); tree->pending_folder = NULL;
+  if (tree.pending_folder) {
+    pane.set_root(String.new(tree.pending_folder));
+    free(tree.pending_folder); tree.pending_folder = NULL;
   }
-  if (tree->root && md_browser()) tree->root.poll();
+  if (tree.root && md_browser()) tree.root.poll();
   // Going up keeps the former root expanded, so the reader keeps their place.
-  if (tree->pending_reveal && tree->root && tree->root.loaded) {
-    for (MdNoteNode node = tree->root.children; node; node = node.next)
-      if (node.directory && !strcmp(node.path, tree->pending_reveal)) {
+  if (tree.pending_reveal && tree.root && tree.root.loaded) {
+    for (MdNoteNode node = tree.root.children; node; node = node.next)
+      if (node.directory && !strcmp(node.path, tree.pending_reveal)) {
         node.open = true;
         if (!node.loaded) node.load();
       }
-    free(tree->pending_reveal); tree->pending_reveal = NULL;
+    free(tree.pending_reveal); tree.pending_reveal = NULL;
   }
   MdNotes.tick_titles(pane);
 }
@@ -398,33 +397,33 @@ void MdNotes.tick(MdNotes pane) {
 /** The parent folder can become the root, except above the home folder, "/",
     or the browser library. */
 bool MdNotes.can_go_up(MdNotes pane) {
-  if (!pane.tree()->root || pane.tree()->pending_folder) return false;
+  if (!pane.tree().root || pane.tree().pending_folder) return false;
   if (pane.browsing_pin()) return !pane.at_base();
-  if (md_browser()) return strchr(pane.tree()->root.path, '/') != NULL;
+  if (md_browser()) return strchr(pane.tree().root.path, '/') != NULL;
   const char *home = getenv("HOME");
-  return strcmp(pane.tree()->root.path, "/") && !(home && !strcmp(pane.tree()->root.path, home));
+  return strcmp(pane.tree().root.path, "/") && !(home && !strcmp(pane.tree().root.path, home));
 }
 
 /** Re-roots the tree at `location` before the next frame draws. The
     folder at `reveal`, if shown there, opens. */
 void MdNotes.reroot(MdNotes pane, String location, const char *reveal) {
   MdNoteTree *tree = pane.tree();
-  free(tree->pending_folder); free(tree->pending_reveal);
-  tree->pending_folder = strdup(location);
-  tree->pending_reveal = reveal ? strdup(reveal) : NULL;
+  free(tree.pending_folder); free(tree.pending_reveal);
+  tree.pending_folder = strdup(location);
+  tree.pending_reveal = reveal ? strdup(reveal) : NULL;
 }
 
 void MdNotes.go_up(MdNotes pane) {
   if (!pane.can_go_up()) return;
-  String path = String.new(pane.tree()->root.path);
-  pane.reroot(md_browser() ? path[:path.rfind("/")] : Path.dirname(path), pane.tree()->root.path);
+  String path = String.new(pane.tree().root.path);
+  pane.reroot(md_browser() ? path[:path.rfind("/")] : Path.dirname(path), pane.tree().root.path);
 }
 
 bool MdNotes.at_base(MdNotes pane) =>
-  !pane.tree()->base || (pane.tree()->root && !strcmp(pane.tree()->root.path, pane.tree()->base));
+  !pane.tree().base || (pane.tree().root && !strcmp(pane.tree().root.path, pane.tree().base));
 
 void MdNotes.go_base(MdNotes pane) {
-  if (!pane.at_base()) pane.reroot(String.new(pane.tree()->base), NULL);
+  if (!pane.at_base()) pane.reroot(String.new(pane.tree().base), NULL);
 }
 
 static void MdNotes.select(MdNotes pane, String location, String name) {
@@ -767,7 +766,7 @@ static void MdNotes.name_row(MdNotes pane, Ui ui, int depth) {
 
 // Returns true when the folder has nothing to list.
 static bool MdNotes.folder_problem(MdNotes pane, Ui ui, MdNoteNode folder, int depth) {
-  bool top = folder == pane.tree()->root;
+  bool top = folder == pane.tree().root;
   if (folder.error) {
     if (top) ui.text(String.new(folder.error));
     else md_status_row(ui, depth, "Folder unavailable", CUI_ICON_TRIANGLE_ALERT);
@@ -823,7 +822,7 @@ static String md_folder_label(String path) {
 }
 
 void MdNotes.breadcrumb(MdNotes pane, Array names, Array locations) {
-  String path = String.new(pane.tree()->root.path);
+  String path = String.new(pane.tree().root.path);
   String base = "/", label = "/";
   const char *home = getenv("HOME");
   if (pane.browsing_pin()) {
@@ -909,8 +908,8 @@ static void MdNotes.draw_path(MdNotes pane, Ui ui) {
     }
     pane.path_control = area;
     if (hovered) {
-      pane.draw_bookmark(ui, tree->root.path, "");
-      pane.draw_new_note(ui, <new-note>, "New note in this folder", tree->root.error != NULL);
+      pane.draw_bookmark(ui, tree.root.path, "");
+      pane.draw_new_note(ui, <new-note>, "New note in this folder", tree.root.error != NULL);
     }
   }
   if (crumbs && count > 1) pane.set_hint("Show a parent folder");
@@ -923,7 +922,7 @@ cui_rect MdNotes.draw_new_note(MdNotes pane, Ui ui, Symbol action, String hint, 
 
 void MdNotes.draw_breadcrumb(MdNotes pane, Ui ui, bool disabled) {
   ui.disabled (disabled)
-    if (pane.tree()->root) {
+    if (pane.tree().root) {
       MdNotes.draw_path(pane, ui);
       pane.section_title = pane.path_control;
     }
@@ -939,15 +938,15 @@ void MdNotes.draw_body(MdNotes pane, Ui ui, const char *location, const char *na
   pane.name_field = (cui_rect){0};
   ui.disabled (disabled)
   ui.column (width: fill, pad: MD_NAV_PAD, gap: 0) {
-    if (tree->root && tree->root.open) MdNotes.draw_tree(pane, ui, tree->root, 0, location, name, dirty, text);
+    if (tree.root && tree.root.open) MdNotes.draw_tree(pane, ui, tree.root, 0, location, name, dirty, text);
   }
-  if (tree->root.busy() || tree->title_operation || tree->pending_folder) ui.request_wakeup(0.02);
+  if (tree.root.busy() || tree.title_operation || tree.pending_folder) ui.request_wakeup(0.02);
 }
 
 void MdNotes.draw_picker(MdNotes pane, Ui ui) {
   if (md_browser()) return;
   if (ui.file_picker("notes-folder", pane.picker, pane.folder,
-      folders: true, title: "Choose notes folder", start: pane.tree()->root ? String.new(pane.tree()->root.path) : ".")) {
+      folders: true, title: "Choose notes folder", start: pane.tree().root ? String.new(pane.tree().root.path) : ".")) {
     pane.reroot(String.new(pane.folder.buffer), NULL);
     ui.request_redraw();
   }

@@ -1664,25 +1664,33 @@ static void draw_link_popover(MdEditor e, Ui ui) {
   e.link_dialog.presented=visible;
 }
 
-static void draw_block_menu(MdEditor e, Ui ui, int block) {
-  static const struct { int kind; String label; } blocks[] = {
+static inline bool _draw_block_items(
+  MdEditor e, Ui ui, int block, bool include_lists) {
+  static const struct { int kind; String label; bool list; } blocks[] = {
     {MD_PARAGRAPH, "Text"}, {MD_H1, "Heading 1"}, {MD_H2, "Heading 2"},
     {MD_H3, "Heading 3"}, {MD_H4, "Heading 4"}, {MD_H5, "Heading 5"},
-    {MD_H6, "Heading 6"}, {MD_BULLET, "Bullet list"},
-    {MD_ORDERED, "Numbered list"}, {MD_TASK, "Checklist"},
+    {MD_H6, "Heading 6"}, {MD_BULLET, "Bullet list", true},
+    {MD_ORDERED, "Numbered list", true}, {MD_TASK, "Checklist", true},
     {MD_QUOTE, "Quote"}, {MD_FENCE, "Code block"}, {MD_RULE, "Divider"},
   };
+  bool selected = false;
+  for (size_t i = 0; i < sizeof blocks / sizeof *blocks; i++) {
+    if (!include_lists && blocks[i].list) continue;
+    if (!ui.menu_item(blocks[i].label, checked: block == blocks[i].kind))
+      continue;
+    e.block(blocks[i].kind);
+    selected = true;
+  }
+  return selected;
+}
+
+static void draw_block_menu(MdEditor e, Ui ui, int block) {
   bool selected = false;
   e.block_menu_open = false;
   ui.menu ("Block type", icon: type, icon_only: true, variant: ghost,
            width: 176) {
     e.block_menu_open = true;
-    for (size_t i = 0; i < sizeof blocks / sizeof *blocks; i++) {
-      if (!ui.menu_item(blocks[i].label, checked: block == blocks[i].kind))
-        continue;
-      e.block(blocks[i].kind);
-      selected = true;
-    }
+    selected = _draw_block_items(e, ui, block, true);
   }
   if (!e.block_menu_open) {
     e.controls[3] = ui.last_rect();
@@ -1694,21 +1702,26 @@ static void draw_block_menu(MdEditor e, Ui ui, int block) {
   }
 }
 
-static void draw_formatting_tools(MdEditor e, Ui ui) {
-  MdDocument d = e.document;
-  int block = d.content.style[md_start(d, d.cursor)].kind;
-  draw_block_menu(e, ui, block);
-  int marks = d.typing.marks;
-  md_tool_divider(ui);
+static inline void _draw_mark_tools(
+  MdEditor e, Ui ui, int marks, bool track_bold) {
   if (md_painted_tool(ui, "Bold", marks & MD_BOLD, md_bold_icon))
     e.command(ui, (MdCommand){.kind = <format>, .argument = MD_BOLD});
-  e.controls[0] = ui.last_rect();
+  if (track_bold) e.controls[0] = ui.last_rect();
   if (md_tool(ui, CUI_ICON_ITALIC, "Italic", marks & MD_ITALIC, false))
     e.command(ui, (MdCommand){.kind = <format>, .argument = MD_ITALIC});
   if (md_painted_tool(ui, "Strikethrough", marks & MD_STRIKE, md_strike_icon))
     e.command(ui, (MdCommand){.kind = <format>, .argument = MD_STRIKE});
   if (md_tool(ui, CUI_ICON_CODE, "Inline code", marks & MD_CODE, false))
     e.command(ui, (MdCommand){.kind = <format>, .argument = MD_CODE});
+}
+
+static void draw_formatting_tools(MdEditor e, Ui ui) {
+  MdDocument d = e.document;
+  int block = d.content.style[md_start(d, d.cursor)].kind;
+  draw_block_menu(e, ui, block);
+  int marks = d.typing.marks;
+  md_tool_divider(ui);
+  _draw_mark_tools(e, ui, marks, true);
   int link = d.cursor < d.content.length ? d.content.style[d.cursor].link
     : d.typing.link;
   if (md_tool(ui, CUI_ICON_LINK, "Link", link || e.link_dialog.open, false))
@@ -1730,12 +1743,6 @@ static void draw_formatting_tools(MdEditor e, Ui ui) {
 // A narrow toolbar offers every formatting command from one menu: a row of
 // mark, link, and list tools, then the block types.
 static void draw_format_menu(MdEditor e, Ui ui) {
-  static const struct { int kind; String label; } blocks[] = {
-    {MD_PARAGRAPH, "Text"}, {MD_H1, "Heading 1"}, {MD_H2, "Heading 2"},
-    {MD_H3, "Heading 3"}, {MD_H4, "Heading 4"}, {MD_H5, "Heading 5"},
-    {MD_H6, "Heading 6"}, {MD_QUOTE, "Quote"}, {MD_FENCE, "Code block"},
-    {MD_RULE, "Divider"},
-  };
   MdDocument d = e.document;
   int block = d.content.style[md_start(d, d.cursor)].kind;
   int marks = d.typing.marks;
@@ -1754,14 +1761,7 @@ static void draw_format_menu(MdEditor e, Ui ui) {
   ui.popover ("format-menu", width: 288, pad: 6, gap: 2) {
     e.block_menu_open = true;
     ui.row (width: fill, pad_x: 4, gap: 2, align: center) {
-      if (md_painted_tool(ui, "Bold", marks & MD_BOLD, md_bold_icon))
-        e.command(ui, (MdCommand){.kind = <format>, .argument = MD_BOLD});
-      if (md_tool(ui, CUI_ICON_ITALIC, "Italic", marks & MD_ITALIC, false))
-        e.command(ui, (MdCommand){.kind = <format>, .argument = MD_ITALIC});
-      if (md_painted_tool(ui, "Strikethrough", marks & MD_STRIKE, md_strike_icon))
-        e.command(ui, (MdCommand){.kind = <format>, .argument = MD_STRIKE});
-      if (md_tool(ui, CUI_ICON_CODE, "Inline code", marks & MD_CODE, false))
-        e.command(ui, (MdCommand){.kind = <format>, .argument = MD_CODE});
+      _draw_mark_tools(e, ui, marks, false);
       if (md_tool(ui, CUI_ICON_LINK, "Link", linked != 0, false)) {
         e.command(ui, (MdCommand){.kind = <link>});
         close_menu = true;
@@ -1777,12 +1777,8 @@ static void draw_format_menu(MdEditor e, Ui ui) {
         e.command(ui, (MdCommand){.kind = <task>});
     }
     ui.menu_separator();
-    for (size_t i = 0; i < sizeof blocks / sizeof *blocks; i++) {
-      if (!ui.menu_item(blocks[i].label, checked: block == blocks[i].kind))
-        continue;
-      e.block(blocks[i].kind);
-      selected = close_menu = true;
-    }
+    selected = _draw_block_items(e, ui, block, false);
+    close_menu |= selected;
   }
   if (close_menu) {
     ui.popover_close("format-menu");

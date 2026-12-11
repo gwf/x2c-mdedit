@@ -1,5 +1,5 @@
 // Optional focused checks for the actual retained-history memory budget.
-import "md_edit" with MdDocument, MdUndoEdit, MD_HISTORY_BYTES;
+import "md_edit" with MdDocument, MdUndoEdit, MD_HISTORY_BYTES, MD_SOURCE_CAP;
 
 static int checks, failures;
 static void expect(bool value, const char *name) {
@@ -49,7 +49,8 @@ static void budget_and_branch(void) {
 static void serialized_limit(void) {
   MdDocument d = auto MdDocument.new();
   d.load("x x x");
-  String url = "u".repeat(100000);
+  // Two links fit. The third crosses the limit once the link markup is added.
+  String url = "u".repeat(MD_SOURCE_CAP / 3);
   d.select(0, 1); d.set_link(url);
   d.select(2, 3); d.set_link(url);
   String source = String.new(d.source.text);
