@@ -4,7 +4,7 @@
   "name": "MDEdit",
   "support": "https://github.com/gwf/x2c-mdedit/issues",
   "author": "Gary William Flake",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "commit": "$Format:%H$",
   "homepage": "https://flake.org/apps/mdedit/",
   "description": "Markdown editor that formats as you type\nEdit plain Markdown files with formatting shown in place.",
