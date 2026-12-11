@@ -2,7 +2,6 @@ import "md_edit" with MdAppearance, MdAppearancePreset, MdPresetRequest,
   MD_PRESET_NAME_SIZE, MD_PRESET_SELECT, MD_PRESET_SAVE, MD_PRESET_RENAME, MD_PRESET_DELETE,
   MD_PRESET_SAVE_DEFAULT, MD_THEME_APP, MD_THEME_LIGHT, MD_THEME_DARK;
 #include "json.x"
-#include "style-storage.h"
 #include <limits.h>
 
 typedef struct MdStyleConfig {

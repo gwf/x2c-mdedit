@@ -41,7 +41,7 @@ wasm-host:
 web: wasm-host
 	"$(WASM_WRAPPER)" -Os $(WASM_LINK) "$(EDITOR)/builds/web/glue/browser-input.o" \
 	  "$(EDITOR)/builds/web/glue/canvas-resize.o" \
-	  -Wl,--wrap=SDL_SetClipboardText -Wl,--wrap=emscripten_set_canvas_element_size \
+	  -Wl,--wrap=emscripten_set_canvas_element_size \
 	  -Wl,--wrap=SDL_GL_GetDrawableSize -Wl,--wrap=cui_app_frame -o builds/web/host.js \
 	  -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web -sMIN_WEBGL_VERSION=2 \
 	  -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1

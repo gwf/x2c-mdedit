@@ -1,3 +1,5 @@
+import "x2cui" with AppMenu;
+#include "app-identity.h"
 #include "app.x"
 #include "tests.x"
 #include "model-tests.x"
@@ -8,6 +10,10 @@
 int md_native_check(MdApp state);
 
 int main(int argc, char **argv) {
+  if (argc == 2 && !strcmp(argv[1], "--version")) {
+    printf("%s %s\n", APP_NAME, APP_VERSION);
+    return 0;
+  }
   // The browser reports its theme because CUI cannot read that preference.
   bool dark = argc > 1 && !strcmp(argv[argc - 1], "--dark") &&
     !(argc == 3 && !strcmp(argv[1], "--file"));
@@ -50,15 +56,20 @@ int main(int argc, char **argv) {
       MD_EXAMPLE_FOLDER_COUNT, !filename);
   state.open_welcome = welcome && !filename;
   state.start_sessions(filename, session);
-  state.load_styles();
+  state.load_styles(APP_ID);
   cui_vec2 minimum = md_window_minimum();
-  App app = auto App.open(title: "MDEdit", width: 1040, height: 820,
+  App app = auto App.open(title: APP_NAME, app_id: APP_ID, width: 1040, height: 820,
     min_width: (int)minimum.x, min_height: (int)minimum.y,
     theme: dark ? CUI_THEME_DARK : CUI_THEME_LIGHT, follow_system_theme: !dark);
   app.set_title_visible(false);
   state.window = app;
+  auto AppMenu menu = AppMenu.open(app, String.new(APP_NAME), String.new(APP_VERSION), true);
+  // Control-A is the editor's start-of-line binding. Its standard Edit
+  // commands use Super; built-in fields retain their platform bindings.
+  menu.custom_modifier(CUI_MOD_SUPER);
+  state.menu = menu;
   state.refresh_exit();
-  defer { state.detach_exit(); state.window = NULL; }
+  defer { state.menu = NULL; state.detach_exit(); state.window = NULL; }
   MdInput input = auto MdInput.new(app.ui());
   input.needs_reconcile = md_reconcile;
   input.after_frame = md_sync_owner;

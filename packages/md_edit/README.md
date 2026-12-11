@@ -68,7 +68,7 @@ Makefile and `build-public.py` in gwf/x2c-mdedit do:
 
 ```sh
 builds/web/glue/browser-input.o builds/web/glue/canvas-resize.o \
-  -Wl,--wrap=SDL_SetClipboardText -Wl,--wrap=emscripten_set_canvas_element_size \
+  -Wl,--wrap=emscripten_set_canvas_element_size \
   -Wl,--wrap=SDL_GL_GetDrawableSize -Wl,--wrap=cui_app_frame
 ```
 

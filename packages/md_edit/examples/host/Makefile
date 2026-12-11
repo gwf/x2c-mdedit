@@ -18,7 +18,7 @@ WASM_LINK := builds/web/host.a "$(MD_EDIT_DIR)/builds/web/libmd_edit.a" \
 # The browser build adds the package's clipboard, shortcut, and canvas glue.
 BROWSER_GLUE := "$(MD_EDIT_DIR)/builds/web/glue/browser-input.o" \
   "$(MD_EDIT_DIR)/builds/web/glue/canvas-resize.o" \
-  -Wl,--wrap=SDL_SetClipboardText -Wl,--wrap=emscripten_set_canvas_element_size \
+  -Wl,--wrap=emscripten_set_canvas_element_size \
   -Wl,--wrap=SDL_GL_GetDrawableSize -Wl,--wrap=cui_app_frame
 
 .PHONY: native run check wasm-host web web-check
