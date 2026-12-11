@@ -2,6 +2,7 @@
   "id": "org.flake.mdedit",
   "slug": "mdedit",
   "name": "MDEdit",
+  "support": "https://github.com/gwf/x2c-mdedit/issues",
   "author": "Gary William Flake",
   "version": "0.2.4",
   "commit": "$Format:%H$",

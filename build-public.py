@@ -17,6 +17,7 @@ PACKAGES = Path(os.environ.get('PACKAGE_DIR', INSTALL / 'packages')).resolve()
 PACKAGE = PACKAGES / 'x2cui'
 UPDATE_PACKAGE = PACKAGES / 'app_update'
 UPDATE_INCLUDE = UPDATE_PACKAGE / 'include'
+CRASH_INCLUDE = PACKAGES / 'app_crash/include'
 LOCAL_PACKAGES = ROOT / 'packages'
 TESTS_DIR = ROOT / 'tests'
 EDITOR_PACKAGE = LOCAL_PACKAGES / 'md_edit'
@@ -120,6 +121,7 @@ def compile_flags(include):
 
 def native(name, units):
     run([X2C, 'build', '-g', '-O2', *compile_flags(INCLUDE), '--x-include-dir', UPDATE_INCLUDE,
+         '--x-include-dir', CRASH_INCLUDE,
          '--build-dir', BUILD / (name + '-obj'),
          '--output', BUILD / name, *units], BUILD / (name + '-build.log'))
 
@@ -265,7 +267,8 @@ def main():
     if args.action == 'build':
         run([*packaging, 'identity', '--x2cui', X2C, PACKAGE / 'BUNDLE.json',
              BUILD / 'generated/app-about.h'], BUILD / 'app-about.log')
-        native('mdedit', [*MAIN, 'native-window.x', NATIVE_WINDOW_TESTS, UPDATE_INCLUDE / 'app-update-dialog.x'])
+        native('mdedit', [*MAIN, 'native-window.x', NATIVE_WINDOW_TESTS, UPDATE_INCLUDE / 'app-update-dialog.x',
+                          CRASH_INCLUDE / 'app-crash-notice.x'])
         native_receipt()
     elif args.action in {'undo-tests', 'web-undo-tests',
                          'checkpoint-tests', 'web-checkpoint-tests'}:

@@ -7,12 +7,13 @@
 html,body { margin:0; height:100%; overflow:hidden; background:#fff; }
 @media (prefers-color-scheme: dark) { html,body { background:#121212; color:#f2f2f2; } }
 canvas { width:100%; height:100%; display:block; outline:none; }
-#notice { position:fixed; inset:0; padding:24px; font:16px system-ui; }
+#notice { position:fixed; inset:0; padding:24px; overflow:auto; background:Canvas; color:CanvasText; font:16px system-ui; }
+#notice textarea { width:100%; max-width:52em; box-sizing:border-box; }
 </style>
 <canvas id="canvas" tabindex="0" aria-label="Markdown editor"></canvas>
 <div id="notice" role="status">Loading MDEdit...</div>
 <script type="module">
-import {showAppFailure} from './app-support.js';
+import {showAppFailure, watchWasmFailures} from './app-support.js';
 import {appIdentity} from './app-identity.js';
 import { startEditor } from './md-host.js?v=@MD_EDIT_BUILD@';
 const canvas = document.querySelector('#canvas');
@@ -25,6 +26,7 @@ const welcome = !file && query.has('welcome');
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
 const notice = document.querySelector('#notice');
 document.title = 'MDEdit';
+watchWasmFailures(notice, appIdentity);
 canvas.addEventListener('keydown', event => {
   // Document commands cancel the browser action; SDL still receives the key.
   if (event.altKey || event.metaKey === event.ctrlKey) return;
@@ -43,7 +45,7 @@ startEditor(`./mdedit.js?v=${build}`, {
     canvas.hidden = true;
     notice.hidden = false;
     if (code === 0) notice.textContent = 'MDEdit is closed. Reload this page to open it again.';
-    else showAppFailure(notice, appIdentity, `MDEdit stopped (exit code ${code}).`);
+    else showAppFailure(notice, appIdentity, `MDEdit stopped (exit code ${code}).`, code);
   }
 });
 </script>

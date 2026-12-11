@@ -36,9 +36,10 @@ run: native
 
 notices: $(X2C_HOME)/packages/x2cui/BUNDLE.json
 	rm -rf "$(NOTICES)"
-	mkdir -p "$(NOTICES)/x2c" "$(NOTICES)/x2cui" "$(NOTICES)/file_store" "$(NOTICES)/app_update" "$(NOTICES)/fonts"
+	mkdir -p "$(NOTICES)/app_crash" "$(NOTICES)/x2c" "$(NOTICES)/x2cui" "$(NOTICES)/file_store" "$(NOTICES)/app_update" "$(NOTICES)/fonts"
 	cp -p "$(X2C_HOME)/licenses/"* "$(NOTICES)/x2c/"
 	cp -p "$(X2C_HOME)/packages/x2cui/LICENSES/"* "$(NOTICES)/x2cui/"
+	cp -p "$(X2C_HOME)/packages/app_crash/LICENSE" "$(NOTICES)/app_crash/"
 	cp -p "$(X2C_HOME)/packages/app_update/LICENSE" "$(NOTICES)/app_update/"
 	cp -p "$(X2C_HOME)/packages/file_store/LICENSE" "$(NOTICES)/file_store/"
 	for dir in packages/md_edit/fonts/*/; do family=$$(basename "$$dir"); \
@@ -102,10 +103,13 @@ dist: native-dist web-dist
 
 native-dist: native
 ifeq ($(shell uname -s),Linux)
+	$(PACKAGE) symbols builds/private/mdedit-linux-symbols.zip builds/mdedit
 	$(PACKAGE) deb builds/mdedit "$(NOTICES)" "builds/dist/mdedit-linux-$(shell dpkg --print-architecture).deb"
 else
+	$(PACKAGE) symbols builds/private/mdedit-macos-symbols.zip builds/mdedit builds/mdedit.dSYM
 	$(PACKAGE) mac-zip builds/MDEdit.app "builds/dist/mdedit-macos-$(shell uname -m).zip"
 endif
 
 web-dist: web-build notices
+	$(PACKAGE) symbols builds/private/mdedit-web-symbols.zip builds/web/mdedit.wasm builds/web/mdedit.js.symbols
 	$(PACKAGE) web-zip "$(SITE_OUTPUT)" "$(NOTICES)" builds/dist/mdedit-web.zip

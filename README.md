@@ -22,6 +22,10 @@ The file underneath always stays plain Markdown. The app adds a sidebar for note
 
 On macOS or Ubuntu, choose **MDEdit → Check for Updates…**. If a release is available, choose **Install Update**. On Ubuntu, approve the package manager's authorization prompt. After installation, quit and reopen MDEdit to use the new release. In the browser, reload the hosted editor.
 
+After a native crash, the next launch can show **View Report**. You can
+inspect the diagnostic, copy it, and open this repository's Issues page.
+Sharing is manual. A browser failure can show the same controls on the page.
+
 The native app keeps its notes in `~/Documents/MDEdit` and creates the folder if it is missing. To edit another file, pass its path: `mdedit notes.md`. Browser notes live in IndexedDB for the current browser profile and site. Notes saved on one site are not visible on another.
 
 ## Run from source
@@ -74,3 +78,5 @@ make dist
 ### Publish the hosted editor
 
 The application identity and packaging metadata live in `app-release.json`. Use the toolchain built by `tools/build-toolchain`. Set `X2C_HOME` to that installation. Build `make native-dist` from the release tag on both platforms. Gather both packages in one directory. Run `"$X2C_HOME/bin/x2c-app-package" stage <release-tag> /path/to/gwf.github.io --downloads <package-directory>` to stage the editor under `apps/mdedit/` and the native packages under `downloads/mdedit/`. Review and publish both directories together. After GitHub Pages deploys, run `node tests/site.cjs https://flake.org/apps/mdedit/` to verify the public editor.
+
+Keep the `builds/private/*-symbols.zip` archives from each release build with its tag for crash diagnosis.

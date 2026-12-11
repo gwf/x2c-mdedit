@@ -15,7 +15,7 @@ export function missingFeature() {
 
 // `settings` holds the Emscripten module settings, such as `arguments`.
 export async function startEditor(moduleUrl, { canvas, notice, name = 'The editor', onFailure, ...settings }) {
-  let stopped = false, lastError = '';
+  let stopped = false;
   const fail = (text, cause) => {
     stopped = true;
     notice.hidden = false;
@@ -30,20 +30,20 @@ export async function startEditor(moduleUrl, { canvas, notice, name = 'The edito
   try {
     const { default: start } = await import(new URL(moduleUrl, location.href));
     await start({ ...settings, canvas,
-      printErr(text) { console.error(text); lastError = text; },
+      printErr(text) { console.error(text); },
       onRuntimeInitialized() {
         this._md_install_browser_input();
         notice.hidden = true;
         canvas.focus();
       },
-      onAbort(reason) { fail(`${name} stopped: ${reason}`, reason); },
+      onAbort(reason) { fail(`${name} stopped.`, reason); },
       onExit(code) {
         stopped = true;
         if (settings.onExit) { settings.onExit(code); return; }
-        fail(`${name} stopped (exit code ${code}). ${lastError} Reload the page to restart it.`);
+        fail(`${name} stopped (exit code ${code}). Reload the page to restart it.`, code);
       }
     });
   } catch (error) {
-    if (!stopped) fail(`${name} could not start: ${error.message}`, error);
+    if (!stopped) fail(`${name} could not start.`, error);
   }
 }
