@@ -3,7 +3,8 @@ export X2C_HOME
 export X2C_CACHE_DIR := $(CURDIR)/builds/cache
 export EM_CACHE ?= $(CURDIR)/builds/em-cache
 PORT ?= 4420
-VERSION ?= 0.2.0
+APP_PACKAGE ?= $(X2C_HOME)/bin/x2c-app-package
+PACKAGE = "$(APP_PACKAGE)" $(if $(VERSION),--version "$(VERSION)")
 SITE_OUTPUT := builds/site
 NOTICES := builds/licenses
 .DEFAULT_GOAL := build
@@ -27,13 +28,7 @@ else
 APP := builds/MDEdit.app/Contents
 NATIVE_BIN := $(APP)/MacOS/mdedit
 native: builds/mdedit notices
-	rm -rf builds/MDEdit.app
-	mkdir -p "$(APP)/MacOS" "$(APP)/Resources"
-	sed 's/@VERSION@/$(VERSION)/g' native/Info.plist > "$(APP)/Info.plist"
-	cp builds/mdedit "$(NATIVE_BIN)"
-	cp -R "$(NOTICES)" "$(APP)/Resources/licenses"
-	codesign --force --sign - --timestamp=none builds/MDEdit.app
-	codesign --verify --strict builds/MDEdit.app
+	$(PACKAGE) mac-bundle builds/mdedit "$(NOTICES)" builds/MDEdit.app
 endif
 
 run: native
@@ -54,7 +49,7 @@ web-build:
 	rm -rf "$(SITE_OUTPUT)"
 	mkdir -p "$(SITE_OUTPUT)"
 	cp builds/web/index.html "$(SITE_OUTPUT)/app.html"
-	cp builds/web/mdedit.js builds/web/mdedit.wasm builds/web/md-host.js "$(SITE_OUTPUT)/"
+	cp builds/web/app-support.js builds/web/app-identity.js builds/web/mdedit.js builds/web/mdedit.wasm builds/web/md-host.js "$(SITE_OUTPUT)/"
 	cp site/index.html site/landing.css site/landing.js "$(SITE_OUTPUT)/"
 
 web: web-build
@@ -106,13 +101,10 @@ dist: native-dist web-dist
 
 native-dist: native
 ifeq ($(shell uname -s),Linux)
-	sh tools/package-linux "$(VERSION)" "$(NOTICES)"
+	$(PACKAGE) deb builds/mdedit "$(NOTICES)" "builds/dist/mdedit-linux-$(shell dpkg --print-architecture).deb"
 else
-	mkdir -p builds/dist
-	rm -f "builds/dist/mdedit-macos-$(shell uname -m).zip"
-	ditto -c -k --keepParent builds/MDEdit.app "builds/dist/mdedit-macos-$(shell uname -m).zip"
+	$(PACKAGE) mac-zip builds/MDEdit.app "builds/dist/mdedit-macos-$(shell uname -m).zip"
 endif
 
 web-dist: web-build notices
-	mkdir -p builds/dist
-	python3 tools/package-web.py "$(SITE_OUTPUT)" "$(NOTICES)" builds/dist/mdedit-web.zip
+	$(PACKAGE) web-zip "$(SITE_OUTPUT)" "$(NOTICES)" builds/dist/mdedit-web.zip

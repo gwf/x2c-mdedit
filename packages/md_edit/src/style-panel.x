@@ -449,7 +449,17 @@ static void draw_settings_items(MdEditor e, Ui ui) {
   }
 }
 
+/** Opens the same Settings menu as the editor's toolbar button. */
+void MdEditor.open_settings(MdEditor e) {
+  e.settings_requested = true;
+  e.toolbar_hidden = false;
+}
+
 static bool draw_settings_tool(MdEditor e, Ui ui) {
+  if (e.settings_requested) {
+    e.settings_requested = false;
+    cui_menu_open(ui, "Settings");
+  }
   bool menu = false;
   ui.disabled (e.disabled)
   ui.menu ("Settings", icon: settings, icon_only: true, variant: ghost,

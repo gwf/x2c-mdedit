@@ -211,10 +211,9 @@ def web(name, units, browser=False):
     if browser:
         glue = EDITOR_PACKAGE / 'builds/web/glue'
         run([*link, glue / 'browser-input.o', glue / 'canvas-resize.o',
-             '-Wl,--wrap=SDL_SetClipboardText',
              '-Wl,--wrap=emscripten_set_canvas_element_size',
              '-Wl,--wrap=SDL_GL_GetDrawableSize', '-Wl,--wrap=cui_app_frame',
-             '-o', directory / (name + '.js'), '-sMODULARIZE=1',
+             '--emit-symbol-map', '-o', directory / (name + '.js'), '-sMODULARIZE=1',
              '-sEXPORT_ES6=1', '-sENVIRONMENT=web', '-sMIN_WEBGL_VERSION=2',
              '-sMAX_WEBGL_VERSION=2', '-sGL_ENABLE_GET_PROC_ADDRESS=1'],
             directory / (name + '-web-link.log'))
@@ -247,6 +246,13 @@ def main():
                                          'notes-tests', 'web-notes-tests'])
     args = parser.parse_args()
     check_x2c()
+    package = os.environ.get('APP_PACKAGE', INSTALL / 'bin/x2c-app-package')
+    version = os.environ.get('VERSION')
+    packaging = [package, *(['--version', version] if version else [])]
+    run([*packaging, 'identity', BUILD / 'generated/app-identity.h'], BUILD / 'app-identity.log')
+    if args.action == 'web':
+        run([*packaging, 'identity-js', BUILD / 'web/app-identity.js'], BUILD / 'web-identity.log')
+        shutil.copy(INSTALL / 'etc/app-support.js', BUILD / 'web/app-support.js')
     BUILD.mkdir(exist_ok=True)
     os.environ.setdefault('X2C_CACHE_DIR', str(BUILD / 'cache'))
     os.environ.setdefault('EM_CACHE', str(BUILD / 'em-cache'))

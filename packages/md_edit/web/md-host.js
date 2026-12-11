@@ -14,12 +14,13 @@ export function missingFeature() {
 }
 
 // `settings` holds the Emscripten module settings, such as `arguments`.
-export async function startEditor(moduleUrl, { canvas, notice, name = 'The editor', ...settings }) {
+export async function startEditor(moduleUrl, { canvas, notice, name = 'The editor', onFailure, ...settings }) {
   let stopped = false, lastError = '';
-  const fail = text => {
+  const fail = (text, cause) => {
     stopped = true;
     notice.hidden = false;
-    notice.textContent = text;
+    if (onFailure) onFailure(text, cause);
+    else notice.textContent = text;
   };
   const missing = missingFeature();
   if (missing) {
@@ -35,7 +36,7 @@ export async function startEditor(moduleUrl, { canvas, notice, name = 'The edito
         notice.hidden = true;
         canvas.focus();
       },
-      onAbort(reason) { fail(`${name} stopped: ${reason}`); },
+      onAbort(reason) { fail(`${name} stopped: ${reason}`, reason); },
       onExit(code) {
         stopped = true;
         if (settings.onExit) { settings.onExit(code); return; }
@@ -43,6 +44,6 @@ export async function startEditor(moduleUrl, { canvas, notice, name = 'The edito
       }
     });
   } catch (error) {
-    if (!stopped) fail(`${name} could not start: ${error.message}`);
+    if (!stopped) fail(`${name} could not start: ${error.message}`, error);
   }
 }

@@ -98,7 +98,7 @@ index 372e18d9f..b7ffe330c 100644
      file_store_result_complete(result);
  }
 diff --git a/packages/file_store/src/file-store-native.c b/packages/file_store/src/file-store-native.c
-index 51a86be63..e6b13e71e 100644
+index 03dc1a863..b388bebc3 100644
 --- a/packages/file_store/src/file-store-native.c
 +++ b/packages/file_store/src/file-store-native.c
 @@ -1,3 +1,6 @@
@@ -116,7 +116,7 @@ index 51a86be63..e6b13e71e 100644
  #include <sys/xattr.h>
  #endif
 
-@@ -199,6 +203,42 @@ void file_store_transaction_close(struct file_store_transaction *transaction) {
+@@ -225,6 +229,42 @@ void file_store_transaction_close(struct file_store_transaction *transaction) {
      free(transaction);
  }
 
@@ -159,7 +159,7 @@ index 51a86be63..e6b13e71e 100644
  static void native_error(file_store_result *result, int error) {
      const char *status = "io-fail";
      if (error == ENOENT) status = "not-found";
-@@ -341,5 +381,10 @@ void file_store_transaction_commit(struct file_store_transaction *transaction,
+@@ -367,5 +407,10 @@ void file_store_transaction_commit(struct file_store_transaction *transaction,
      file_store_result_set(result, "unavail", "Native directory storage is unavailable.");
  }
  void file_store_transaction_close(struct file_store_transaction *transaction) { (void)transaction; }
@@ -171,7 +171,7 @@ index 51a86be63..e6b13e71e 100644
 
  #endif
 diff --git a/packages/file_store/src/file-store-platform.h b/packages/file_store/src/file-store-platform.h
-index ca4ddb0f1..7ca979a7c 100644
+index 2313c020f..5adc0632a 100644
 --- a/packages/file_store/src/file-store-platform.h
 +++ b/packages/file_store/src/file-store-platform.h
 @@ -41,10 +41,12 @@ struct file_store_transaction *file_store_directory_begin(struct file_store_dire
@@ -189,10 +189,10 @@ index ca4ddb0f1..7ca979a7c 100644
 
  #endif
 diff --git a/packages/file_store/src/file_store.x b/packages/file_store/src/file_store.x
-index 23869d45e..c4224f2d9 100644
+index f65fc9cd9..1c5b75817 100644
 --- a/packages/file_store/src/file_store.x
 +++ b/packages/file_store/src/file_store.x
-@@ -76,7 +76,7 @@ FileOp FileStore.open(FileStoreOptions options) {
+@@ -115,7 +115,7 @@ static FileOp _open(FileStoreOptions options, bool create_directory) {
      operation.opened_store.location = _own(options.location);
      operation.done = false;
      file_store_browser_submit(&operation.storage, "open", operation.opened_store.location,
@@ -201,7 +201,7 @@ index 23869d45e..c4224f2d9 100644
    }
    FileOp result = operation;
    operation = NULL;
-@@ -95,7 +95,7 @@ FileOp FileStore.list(FileStore store) {
+@@ -134,7 +134,7 @@ FileOp FileStore.list(FileStore store) {
    } else {
      operation.done = false;
      file_store_browser_submit(&operation.storage, "list", store.location,
@@ -210,7 +210,7 @@ index 23869d45e..c4224f2d9 100644
    }
    FileOp result = operation;
    operation = NULL;
-@@ -120,7 +120,7 @@ FileOp FileStore.read(FileStore store, String name, size_t limit) {
+@@ -160,7 +160,7 @@ FileOp FileStore.read(FileStore store, String name, size_t limit) {
    } else {
      operation.done = false;
      file_store_browser_submit(&operation.storage, "read", store.location,
@@ -219,9 +219,9 @@ index 23869d45e..c4224f2d9 100644
    }
    FileOp result = operation;
    operation = NULL;
-@@ -145,6 +145,41 @@ FileOp FileStore.replace(FileStore store, String name, FileVersion expected,
-   return _write(store, name, expected, bytes, length);
+@@ -188,6 +188,42 @@ FileOp FileStore.replace(FileStore store, String name, FileVersion expected,
  }
+ $region.effect(FileStore.replace, %(summary 0 ()));
 
 +/** Moves a versioned file to an unused name in the same store. The result
 +    version belongs to the destination. On conflict both names retain their
@@ -257,11 +257,12 @@ index 23869d45e..c4224f2d9 100644
 +  operation = NULL;
 +  return result;
 +}
++$region.effect(FileStore.move, %(summary 0 ()));
 +
  /** Releases a store. Pending browser operations captured their own resources
      and can finish after this handle closes. Returns NULL and accepts NULL.
  */
-@@ -253,7 +288,7 @@ static FileOp _operation(Symbol kind, FileStore store, String name) {
+@@ -310,7 +346,7 @@ static FileOp _operation(Symbol kind, FileStore store, String name) {
    operation.kind = kind;
    operation.storage.user = operation;
    operation.storage.complete = _completed;
@@ -270,7 +271,7 @@ index 23869d45e..c4224f2d9 100644
      operation.version = FileVersion.new();
      operation.version.backend = store.backend;
      operation.version.identity = _own(_identity(store));
-@@ -280,7 +315,7 @@ static FileOp _write(FileStore store, String name, FileVersion expected,
+@@ -337,7 +373,7 @@ static FileOp _write(FileStore store, String name, FileVersion expected,
    else {
      operation.done = false;
      file_store_browser_submit(&operation.storage, expected ? "replace" : "create",
@@ -280,10 +281,10 @@ index 23869d45e..c4224f2d9 100644
    FileOp result = operation;
    operation = NULL;
 diff --git a/packages/file_store/tests/test-file-store.x b/packages/file_store/tests/test-file-store.x
-index e4e61473e..9a633710a 100644
+index bd5117b66..5831bf353 100644
 --- a/packages/file_store/tests/test-file-store.x
 +++ b/packages/file_store/tests/test-file-store.x
-@@ -90,6 +90,35 @@ static void conditional_save_and_snapshot(void) {
+@@ -136,6 +136,35 @@ static void conditional_save_and_snapshot(void) {
    EXPECT_TRUE(duplicate.result().status == <conflict>);
  }
 
@@ -319,8 +320,8 @@ index e4e61473e..9a633710a 100644
  static void resources_survive_scopes(void) {
    Path directory = workspace();
    defer cleanup(directory);
-@@ -248,6 +277,7 @@ int main(void) {
-   TestHarness_begin();
+@@ -295,6 +324,7 @@ int main(void) {
+   $test.run(preferences_by_app_id);
    $test.run(binary_empty_and_limit);
    $test.run(conditional_save_and_snapshot);
 +  $test.run(versioned_move);

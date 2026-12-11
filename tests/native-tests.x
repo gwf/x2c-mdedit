@@ -1,3 +1,4 @@
+import "x2cui" with AppMenu;
 #include "app.x"
 #include "cocoa-input-test.h"
 import "md_edit" with MdDocument;
@@ -7,9 +8,12 @@ import "md_edit" with MdDocument;
 int md_native_check(MdApp state) {
   App app = auto App.open(title: "mdedit native verification",
     width: 1040, height: 820, hidden: true, continuous: true);
+  auto AppMenu menu = AppMenu.open(app, "MDEdit", "test", true);
+  menu.custom_modifier(CUI_MOD_SUPER);
+  state.menu = menu;
   state.window = app;
   state.refresh_exit();
-  defer { state.detach_exit(); state.window = NULL; }
+  defer { state.menu = NULL; state.detach_exit(); state.window = NULL; }
   Ui ui = app.ui();
   ui.set_reduced_motion(true);
   MdInput input = auto MdInput.new(ui);

@@ -2,7 +2,6 @@
 #define MD_PLATFORM_H
 #include <cui/cui_app.h>
 void md_document_route(const char *name, const char *session);
-bool md_native_frame(cui_app *app);
 static inline bool md_macos(void) {
 #if defined(__APPLE__) && !defined(__EMSCRIPTEN__)
     return true;
