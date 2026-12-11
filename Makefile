@@ -3,7 +3,7 @@ export X2C_HOME
 export X2C_CACHE_DIR := $(CURDIR)/builds/cache
 export EM_CACHE ?= $(CURDIR)/builds/em-cache
 PORT ?= 4420
-VERSION ?= 0.1.0
+VERSION ?= 0.2.0
 SITE_OUTPUT := builds/site
 NOTICES := builds/licenses
 .DEFAULT_GOAL := build

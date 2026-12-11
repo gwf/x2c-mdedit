@@ -1,0 +1,329 @@
+diff --git a/packages/file_store/src/file-store-browser.c b/packages/file_store/src/file-store-browser.c
+index 372e18d9f..b7ffe330c 100644
+--- a/packages/file_store/src/file-store-browser.c
++++ b/packages/file_store/src/file-store-browser.c
+@@ -16,7 +16,7 @@ EMSCRIPTEN_KEEPALIVE void file_store_browser_text_free(void *text) {
+
+ EM_JS(void, file_store_browser_request, (file_store_result *result, const char *operation,
+     const char *space, const char *name, const char *expected,
+-    const void *bytes, size_t length, size_t limit), {
++    const void *bytes, size_t length, size_t limit, const char *destination_name), {
+     let database = null;
+     let settled = false;
+     let transaction = null;
+@@ -82,16 +82,18 @@ EM_JS(void, file_store_browser_request, (file_store_result *result, const char *
+         const namespace = UTF8ToString(Number(space));
+         const key = name ? UTF8ToString(Number(name)) : null;
+         const expectedVersion = expected ? UTF8ToString(Number(expected)) : null;
++        const target = destination_name ? UTF8ToString(Number(destination_name)) : null;
+         const count = Number(length);
+         const readLimit = Number(limit);
+-        const writing = action === 'create' || action === 'replace';
+-        const randomSource = writing ? globalThis.crypto : null;
+-        if (writing && typeof randomSource?.getRandomValues !== 'function') {
++        const moving = action === 'move';
++        const writing = moving || action === 'create' || action === 'replace';
++        const randomSource = writing && !moving ? globalThis.crypto : null;
++        if (writing && !moving && typeof randomSource?.getRandomValues !== 'function') {
+             finish('unavail', 'Secure random file versions are unavailable.');
+             return;
+         }
+-        const payload = writing ? HEAPU8.slice(Number(bytes), Number(bytes) + count).buffer : null;
+-        if (!['open', 'list', 'read', 'create', 'replace'].includes(action)) {
++        const payload = writing && !moving ? HEAPU8.slice(Number(bytes), Number(bytes) + count).buffer : null;
++        if (!['open', 'list', 'read', 'create', 'replace', 'move'].includes(action)) {
+             finish('invalid', 'Unknown browser storage operation.');
+             return;
+         }
+@@ -127,7 +129,8 @@ EM_JS(void, file_store_browser_request, (file_store_result *result, const char *
+                     finish('invalid', 'The database does not contain the file store.');
+                     return;
+                 }
+-                transaction = database.transaction('files', writing ? 'readwrite' : 'readonly');
++                transaction = database.transaction('files', writing ? 'readwrite' : 'readonly',
++                    moving ? {durability: 'strict'} : undefined);
+                 transaction.oncomplete = () => finish(outcome, diagnostic);
+                 transaction.onabort = () => finish(
+                     outcome === 'ok' ? errorStatus(transaction.error) : outcome,
+@@ -202,10 +205,23 @@ EM_JS(void, file_store_browser_request, (file_store_result *result, const char *
+                             HEAPU8.set(new Uint8Array(current.bytes), Number(destination));
+                             return;
+                         }
+-                        if (action === 'replace' && current.version !== expectedVersion) {
++                        if ((moving || action === 'replace') && current.version !== expectedVersion) {
+                             outcome = 'conflict';
+                             return;
+                         }
++                        if (moving) {
++                            if (!copyText(current.version, pointer => _file_store_result_token(result, pointer))) {
++                                abortAllocation();
++                                return;
++                            }
++                            const added = store.add(current, target);
++                            added.onerror = () => { if (added.error?.name === 'ConstraintError') outcome = 'conflict'; };
++                            added.onsuccess = () => {
++                                try { cursor.delete(); }
++                                catch (error) { fail(error); }
++                            };
++                            return;
++                        }
+                         const random = randomSource.getRandomValues(new Uint8Array(16));
+                         const version = Array.from(random, byte => byte.toString(16).padStart(2, '0')).join("");
+                         if (!copyText(version, pointer => _file_store_result_token(result, pointer))) {
+@@ -222,15 +238,15 @@ EM_JS(void, file_store_browser_request, (file_store_result *result, const char *
+
+ void file_store_browser_submit(file_store_result *result, const char *operation,
+     const char *space, const char *name, const char *expected,
+-    const void *bytes, size_t length, size_t limit) {
+-    file_store_browser_request(result, operation, space, name, expected, bytes, length, limit);
++    const void *bytes, size_t length, size_t limit, const char *destination) {
++    file_store_browser_request(result, operation, space, name, expected, bytes, length, limit, destination);
+ }
+
+ #else
+
+ void file_store_browser_submit(file_store_result *result, const char *operation,
+     const char *space, const char *name, const char *expected,
+-    const void *bytes, size_t length, size_t limit) {
++    const void *bytes, size_t length, size_t limit, const char *destination) {
+     (void)operation;
+     (void)space;
+     (void)name;
+@@ -238,6 +254,7 @@ void file_store_browser_submit(file_store_result *result, const char *operation,
+     (void)bytes;
+     (void)length;
+     (void)limit;
++    (void)destination;
+     file_store_result_set(result, "unavail", "Browser storage requires a browser environment.");
+     file_store_result_complete(result);
+ }
+diff --git a/packages/file_store/src/file-store-native.c b/packages/file_store/src/file-store-native.c
+index 51a86be63..e6b13e71e 100644
+--- a/packages/file_store/src/file-store-native.c
++++ b/packages/file_store/src/file-store-native.c
+@@ -1,3 +1,6 @@
++#ifndef _GNU_SOURCE
++#define _GNU_SOURCE
++#endif
+ #include "file-store-platform.h"
+
+ #if !defined(__EMSCRIPTEN__) && (defined(__APPLE__) || defined(__linux__))
+@@ -17,6 +20,7 @@
+ #ifdef __APPLE__
+ #include <copyfile.h>
+ #else
++#include <sys/syscall.h>
+ #include <sys/xattr.h>
+ #endif
+
+@@ -199,6 +203,42 @@ void file_store_transaction_close(struct file_store_transaction *transaction) {
+     free(transaction);
+ }
+
++void file_store_transaction_move(struct file_store_transaction *transaction,
++    const char *destination, file_store_result *result) {
++    int parent = transaction->directory;
++    struct stat current;
++    result->synced = false;
++    if (fstatat(parent, transaction->name, &current, AT_SYMLINK_NOFOLLOW)) {
++        if (errno == ENOENT) file_store_result_set(result, "conflict", "The source disappeared.");
++        else native_error(result, errno);
++        return;
++    }
++    if (current.st_dev != transaction->original.st_dev ||
++        current.st_ino != transaction->original.st_ino || current.st_nlink != 1) {
++        file_store_result_set(result, "conflict", "The source identity changed.");
++        return;
++    }
++#ifdef __APPLE__
++    int moved = renameatx_np(parent, transaction->name, parent, destination, RENAME_EXCL);
++#elif defined(SYS_renameat2)
++    int moved = (int)syscall(SYS_renameat2, parent, transaction->name, parent, destination,
++        RENAME_NOREPLACE);
++#else
++    int moved = -1;
++    errno = ENOSYS;
++#endif
++    if (moved) {
++        if (errno == EIO) file_store_result_set(result, "uncertain", "The filesystem could not confirm the move.");
++        else if (errno == ENOSYS || errno == EINVAL)
++            file_store_result_set(result, "unavail", "This filesystem cannot move files without overwriting.");
++        else native_error(result, errno);
++        return;
++    }
++    result->synced = fsync(parent) == 0;
++    file_store_result_set(result, "ok", result->synced ? NULL :
++        "The file was moved, but directory synchronization failed.");
++}
++
+ static void native_error(file_store_result *result, int error) {
+     const char *status = "io-fail";
+     if (error == ENOENT) status = "not-found";
+@@ -341,5 +381,10 @@ void file_store_transaction_commit(struct file_store_transaction *transaction,
+     file_store_result_set(result, "unavail", "Native directory storage is unavailable.");
+ }
+ void file_store_transaction_close(struct file_store_transaction *transaction) { (void)transaction; }
++void file_store_transaction_move(struct file_store_transaction *transaction,
++    const char *destination, file_store_result *result) {
++    (void)transaction; (void)destination;
++    file_store_result_set(result, "unavail", "Native directory storage is unavailable.");
++}
+
+ #endif
+diff --git a/packages/file_store/src/file-store-platform.h b/packages/file_store/src/file-store-platform.h
+index ca4ddb0f1..7ca979a7c 100644
+--- a/packages/file_store/src/file-store-platform.h
++++ b/packages/file_store/src/file-store-platform.h
+@@ -41,10 +41,12 @@ struct file_store_transaction *file_store_directory_begin(struct file_store_dire
+     const char *name, bool replace, size_t expected_length, file_store_result *result);
+ void file_store_transaction_commit(struct file_store_transaction *transaction,
+     const void *bytes, size_t length, file_store_result *result);
++void file_store_transaction_move(struct file_store_transaction *transaction,
++    const char *destination, file_store_result *result);
+ void file_store_transaction_close(struct file_store_transaction *transaction);
+
+ void file_store_browser_submit(file_store_result *result, const char *operation,
+     const char *space, const char *name, const char *expected,
+-    const void *bytes, size_t length, size_t limit);
++    const void *bytes, size_t length, size_t limit, const char *destination);
+
+ #endif
+diff --git a/packages/file_store/src/file_store.x b/packages/file_store/src/file_store.x
+index 23869d45e..c4224f2d9 100644
+--- a/packages/file_store/src/file_store.x
++++ b/packages/file_store/src/file_store.x
+@@ -76,7 +76,7 @@ FileOp FileStore.open(FileStoreOptions options) {
+     operation.opened_store.location = _own(options.location);
+     operation.done = false;
+     file_store_browser_submit(&operation.storage, "open", operation.opened_store.location,
+-      NULL, NULL, NULL, 0, 0);
++      NULL, NULL, NULL, 0, 0, NULL);
+   }
+   FileOp result = operation;
+   operation = NULL;
+@@ -95,7 +95,7 @@ FileOp FileStore.list(FileStore store) {
+   } else {
+     operation.done = false;
+     file_store_browser_submit(&operation.storage, "list", store.location,
+-      NULL, NULL, NULL, 0, 0);
++      NULL, NULL, NULL, 0, 0, NULL);
+   }
+   FileOp result = operation;
+   operation = NULL;
+@@ -120,7 +120,7 @@ FileOp FileStore.read(FileStore store, String name, size_t limit) {
+   } else {
+     operation.done = false;
+     file_store_browser_submit(&operation.storage, "read", store.location,
+-      name, NULL, NULL, 0, limit);
++      name, NULL, NULL, 0, limit, NULL);
+   }
+   FileOp result = operation;
+   operation = NULL;
+@@ -145,6 +145,41 @@ FileOp FileStore.replace(FileStore store, String name, FileVersion expected,
+   return _write(store, name, expected, bytes, length);
+ }
+
++/** Moves a versioned file to an unused name in the same store. The result
++    version belongs to the destination. On conflict both names retain their
++    previous contents.
++*/
++FileOp FileStore.move(FileStore store, String name, FileVersion expected, String destination) {
++  _store(store);
++  auto FileOp operation = _operation(<move>, store, destination);
++  if (!_name(name) || !_name(destination) || !strcmp(name, destination))
++    _reject(operation, "invalid", "Two distinct filenames are required.");
++  else if (!expected || !expected.token || !_matches(expected, store, name))
++    _reject(operation, "conflict", "The version belongs to another store or filename.");
++  else {
++    operation.written_length = expected.length;
++    if (store.backend == <directory>) {
++      struct file_store_transaction *transaction = file_store_directory_begin(
++        store.directory, name, true, expected.length, &operation.storage);
++      if (transaction) {
++        defer file_store_transaction_close(transaction);
++        if (strcmp(expected.token, _digest(operation.storage.bytes, operation.storage.length)))
++          file_store_result_set(&operation.storage, "conflict", "The source changed since it was read.");
++        else if (file_store_result_token(&operation.storage, expected.token))
++          file_store_transaction_move(transaction, destination, &operation.storage);
++      }
++      _completed(operation);
++    } else {
++      operation.done = false;
++      file_store_browser_submit(&operation.storage, "move", store.location, name,
++        expected.token, NULL, 0, 0, destination);
++    }
++  }
++  FileOp result = operation;
++  operation = NULL;
++  return result;
++}
++
+ /** Releases a store. Pending browser operations captured their own resources
+     and can finish after this handle closes. Returns NULL and accepts NULL.
+ */
+@@ -253,7 +288,7 @@ static FileOp _operation(Symbol kind, FileStore store, String name) {
+   operation.kind = kind;
+   operation.storage.user = operation;
+   operation.storage.complete = _completed;
+-  if (kind == <read> || kind == <create> || kind == <replace>) {
++  if (kind == <read> || kind == <create> || kind == <replace> || kind == <move>) {
+     operation.version = FileVersion.new();
+     operation.version.backend = store.backend;
+     operation.version.identity = _own(_identity(store));
+@@ -280,7 +315,7 @@ static FileOp _write(FileStore store, String name, FileVersion expected,
+   else {
+     operation.done = false;
+     file_store_browser_submit(&operation.storage, expected ? "replace" : "create",
+-      store.location, name, expected ? expected.token : NULL, bytes, length, 0);
++      store.location, name, expected ? expected.token : NULL, bytes, length, 0, NULL);
+   }
+   FileOp result = operation;
+   operation = NULL;
+diff --git a/packages/file_store/tests/test-file-store.x b/packages/file_store/tests/test-file-store.x
+index e4e61473e..9a633710a 100644
+--- a/packages/file_store/tests/test-file-store.x
++++ b/packages/file_store/tests/test-file-store.x
+@@ -90,6 +90,35 @@ static void conditional_save_and_snapshot(void) {
+   EXPECT_TRUE(duplicate.result().status == <conflict>);
+ }
+
++static void versioned_move(void) {
++  Path directory = workspace();
++  defer cleanup(directory);
++  FileStore store = auto open_store(directory);
++  auto FileOp original = wait_for(store.create("original.md", "old", 3));
++  EXPECT_TRUE(original.result().status == <ok>);
++  auto FileOp replacement = wait_for(store.replace("original.md", original.result().version, "new", 3));
++  EXPECT_TRUE(replacement.result().status == <ok>);
++  auto FileOp stale = wait_for(store.move("original.md", original.result().version, ".trash"));
++  EXPECT_TRUE(stale.result().status == <conflict>);
++  auto FileOp other = wait_for(store.create("occupied.md", "safe", 4));
++  EXPECT_TRUE(other.result().status == <ok>);
++  auto FileOp collision = wait_for(store.move("original.md", replacement.result().version, "occupied.md"));
++  EXPECT_TRUE(collision.result().status == <conflict>);
++  auto FileOp moved = wait_for(store.move("original.md", replacement.result().version, ".trash"));
++  EXPECT_TRUE(moved.result().status == <ok>);
++  EXPECT_NOT_NULL(moved.result().version);
++  auto FileOp absent = wait_for(store.read("original.md", 16));
++  EXPECT_TRUE(absent.result().status == <not-found>);
++  auto FileOp restored = wait_for(store.move(".trash", moved.result().version, "original.md"));
++  EXPECT_TRUE(restored.result().status == <ok>);
++  auto FileOp read = wait_for(store.read("original.md", 16));
++  EXPECT_TRUE(read.result().status == <ok> && read.result().length == 3 &&
++    !memcmp(read.result().bytes, "new", 3));
++  auto FileOp safe = wait_for(store.read("occupied.md", 16));
++  EXPECT_TRUE(safe.result().status == <ok> && safe.result().length == 4 &&
++    !memcmp(safe.result().bytes, "safe", 4));
++}
++
+ static void resources_survive_scopes(void) {
+   Path directory = workspace();
+   defer cleanup(directory);
+@@ -248,6 +277,7 @@ int main(void) {
+   TestHarness_begin();
+   $test.run(binary_empty_and_limit);
+   $test.run(conditional_save_and_snapshot);
++  $test.run(versioned_move);
+   $test.run(resources_survive_scopes);
+   $test.run(names_absence_and_transfer);
+   $test.run(store_can_close_with_pending_operation);

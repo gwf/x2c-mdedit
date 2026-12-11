@@ -46,4 +46,9 @@ static void md_native_request_quit(void) {
     id app = md_native_get((id)objc_getClass("NSApplication"), "sharedApplication");
     ((void (*)(id, SEL, id))objc_msgSend)(app, sel_registerName("terminate:"), (id)0);
 }
+static void md_native_set_window_delegate(void *window, bool restore) {
+    id app = md_native_get((id)objc_getClass("NSApplication"), "sharedApplication");
+    id delegate = restore ? md_native_get(app, "delegate") : (id)0;
+    ((void (*)(id, SEL, id))objc_msgSend)((id)window, sel_registerName("setDelegate:"), delegate);
+}
 #endif

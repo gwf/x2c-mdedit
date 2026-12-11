@@ -1,6 +1,6 @@
-import "x2cui" with App, Ui, Offscreen, TextField, AppExit, AppExitRequest;
+import "x2cui" with App, Ui, Offscreen, TextField, AppExit, AppExitRequest, AppExitSupport;
 import "file_store" with FileStore, FileStoreOptions, FileOp, FileResult;
-import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdInput, MdFileMenu,
+import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdInput, MdFileMenu, MdHeading,
   MD_SOURCE_CAP, MD_FULL_BLEED, MdAppearance, MdAppearancePreset, MdPresetCatalog,
   MdPresetRequest, MD_PRESET_NAME_SIZE, MD_PRESET_NONE, MD_PRESET_SELECT,
   MD_PRESET_SAVE, MD_PRESET_RENAME, MD_PRESET_DELETE;
@@ -10,15 +10,31 @@ import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdInput, MdFile
 #include "platform.h"
 #include "native-diagnostics.h"
 #include "style-config.x"
+#include "sessions.x"
 
 // One example note: a path relative to the library and its Markdown text.
 typedef struct MdExample { const char *name, *text; } MdExample;
 // One file to write while seeding: a folder location, a file name, and bytes.
 typedef struct MdSeedJob { char *location, *name, *text; } MdSeedJob;
 
+#define MD_NAV_HISTORY 64
+typedef struct MdVisit {
+  int view;
+  char *root, *pin_base, *location, *name;
+  char draft[33];
+} MdVisit;
+
+static void md_visit_clear(MdVisit *visit) {
+  free(visit->root); free(visit->pin_base);
+  free(visit->location); free(visit->name);
+  *visit = (MdVisit){0};
+}
+
 class MdApp struct {
   MdEditor editor;
   MdNotes notes;
+  MdVisit visits[MD_NAV_HISTORY];
+  int visit_count, visit_at, pending_visit;
   bool fonts_ready;
   MdEditorResult result;
   MdEditorOptions options;
@@ -33,6 +49,19 @@ class MdApp struct {
   AppExit exit;
   uint64_t exit_id;
   char *published_title;
+  char published_session[33];
+  bool sessions_enabled, close_note, checkpoint_failed, checkpointing_save, checkpoint_forked;
+  bool session_wait_frame, save_checkpoint_failed;
+  MdSession sessions, active_session, target_session;
+  MdSessionOp *session_op;
+  Symbol session_phase, session_action, queued_exit;
+  char *target_location, *target_name, *startup_file, *startup_session;
+  MdFile staged_file;
+  MdEditor staged_editor;
+  MdSessionView checkpoint_view, observed_view, submitted_view;
+  unsigned checkpoint_save, submitted_save;
+  float session_scroll, restore_scroll;
+  double checkpoint_due, checkpoint_first;
   // Seeding an empty library with example notes.
   FileStore example_store;
   FileOp example_operation;
@@ -69,14 +98,52 @@ void MdApp.close(MdApp state) {
   if (!state) return;
   state.editor.close();
   state.notes.close();
+  for (int i = 0; i < state.visit_count; i++) md_visit_clear(&state.visits[i]);
   state.example_operation.close();
   state.example_store.close();
   state.free_seed_jobs();
   if (state.styles.items) state.styles.items.free();
   free(state.style_snapshot);
   state.file.close();
+  md_session_close(state.session_op);
+  state.staged_file.close();
+  state.staged_editor.close();
+  while (state.sessions) {
+    MdSession slot = state.sessions;
+    state.sessions = slot.next;
+    slot.close();
+  }
+  free(state.target_location); free(state.target_name); free(state.startup_file);
+  free(state.startup_session);
   free(state.published_title);
   xfree(state);
+}
+
+void MdApp.detach_exit(MdApp state) {
+  state.exit = state.exit.close();
+  state.exit_id = 0;
+  state.queued_exit = 0;
+  if (state.session_action == <exit>) state.session_action = 0;
+}
+
+void MdApp.refresh_exit(MdApp state) {
+  AppExitSupport support = state.window.exit_support();
+  if (state.exit && !support.window_close && !support.unsaved_notification) {
+    state.detach_exit();
+    support = state.window.exit_support();
+  }
+  if (!state.exit && (support.window_close || support.unsaved_notification))
+    state.exit = AppExit.new(state.window);
+}
+
+bool MdApp.frame(MdApp state) {
+  if (!md_macos()) return state.window.frame();
+  // Cocoa can invalidate x2cui's optional exit attachment while CUI waits
+  // for an event. Keep the frame result and reconcile the hook before draw.
+  state.refresh_exit();
+  bool running = md_native_frame(state.window);
+  if (running) state.refresh_exit();
+  return running;
 }
 
 static void MdApp.publish_styles(MdApp state) {
@@ -140,15 +207,27 @@ static void MdApp.handle_style_request(MdApp state, const MdPresetRequest *reque
 
 void MdApp.command(MdApp state, Symbol command) {
   MdNotes pane = state.notes;
+  if (state.sessions_enabled && state.session_action) return;
   if (command == <notes>) {
     pane.open = !pane.open;
-    if (!pane.open) MdApp.stop_naming(state);
+    if (!pane.open) {
+      pane.drag_pin = 0;
+      pane.drawn_scroll = -1;
+      MdApp.stop_naming(state);
+    }
     return;
   }
-  if (command == <new-note>) {
+  if (command == <new-note> || command == <new-base>) {
     if (state.file.busy() || state.file.dialog) return;
     if (!pane.open) pane.open = true;
-    if (!pane.root) MdApp.set_notes_root(state);
+    if (command == <new-base> || !pane.browsing_pin()) pane.view = MD_VIEW_NOTES;
+    if (!pane.tree()->root) MdApp.set_notes_root(state);
+    if (command == <new-base> && !pane.at_base()) {
+      MdApp.stop_naming(state);
+      pane.go_base();
+      pane.naming_base = true;
+      return;
+    }
     pane.start_naming(pane.add_location);
     free(pane.add_location); pane.add_location = NULL;
     if (pane.naming) state.editor.ownership(false);
@@ -162,24 +241,17 @@ void MdApp.command(MdApp state, Symbol command) {
   if (command == <create>) {
     String name = md_note_name(pane.typed_name());
     if (!name) { state.file.message(<error>, "Note names cannot be empty, start with a dot, or contain a slash."); return; }
-    String folder = String.new(pane.naming_location ? pane.naming_location : pane.root.path);
+    String folder = String.new(pane.naming_location ? pane.naming_location : pane.tree()->root.path);
     if (pane.unique_name(folder, md_note_stem(name)) != name) {
       state.file.message(<error>, %"\"$name\" already exists in this folder.");
       return;
     }
     md_native_action("document.new");
     MdApp.stop_naming(state);
-    state.file.create_note(folder, name);
+    if (state.sessions_enabled) state.session_target(<create>, folder, name, NULL);
+    else state.file.create_note(folder, name);
     state.poll();
     if (state.file.dialog) state.editor.ownership(false);
-    return;
-  }
-  if (command == <duplicate>) {
-    if (!state.file.location || !state.file.name) return;
-    String stem = md_note_stem(String.new(state.file.name)) + " copy";
-    md_native_action("document.save-as");
-    state.file.duplicate(pane.unique_name(state.file.location, stem));
-    state.poll();
     return;
   }
   if (command == <new>) md_native_action("document.new");
@@ -188,7 +260,19 @@ void MdApp.command(MdApp state, Symbol command) {
   else if (command == <save-as>) md_native_action("document.save-as");
   else if (command == <close>) md_native_action("document.close");
   else if (command == <quit>) md_native_action("document.quit");
-  if ((command == <close> || command == <quit>) && state.exit)
+  if (state.sessions_enabled && (command == <save> || command == <save-as> || command == <close>))
+    state.editor.checkpoint_boundary(state.file.text.buffer, state.file.text.capacity);
+  if (state.sessions_enabled && command == <new>)
+    state.session_target(<new>, NULL, NULL, NULL);
+  else if (state.sessions_enabled && command == <open>) {
+    if (!state.file.busy() && !state.file.dialog) state.file.choose(<open>);
+  } else if (state.sessions_enabled && command == <close>) {
+    if (state.file.busy() || state.file.dialog) return;
+    if (state.file.dirty()) {
+      state.close_note = true;
+      state.file.dialog = <unsaved>;
+    } else state.session_target(<remove>, NULL, NULL, NULL);
+  } else if ((command == <close> || command == <quit>) && state.exit)
     state.exit.request(command);
   else state.file.command(command);
   state.poll();
@@ -198,7 +282,9 @@ void MdApp.command(MdApp state, Symbol command) {
 bool MdApp.event(MdApp state, Ui ui, const cui_input_event *event) {
   MdEditor editor = state.editor;
   editor.set_access(ui, state.options);
+  if (event.kind == CUI_INPUT_FOCUS && !event.focused) state.notes.drag_pin = 0;
   if (!ui.window_focused()) return false;
+  if (state.session_action) return true;
   if (state.notes.naming && event.kind == CUI_INPUT_KEY && event.down &&
       event.key == CUI_KEY_ESCAPE && !event.mods) {
     MdApp.stop_naming(state);
@@ -218,6 +304,8 @@ bool MdApp.event(MdApp state, Ui ui, const cui_input_event *event) {
   if (state.file.dialog) {
     if (event.key != CUI_KEY_ESCAPE || event.mods) return false;
     state.file.cancel();
+    state.close_note = false;
+    state.save_checkpoint_failed = false;
     if (!state.file.dialog) editor.restore_focus();
     return true;
   }
@@ -377,37 +465,544 @@ static void MdApp.tick_examples(MdApp state) {
 
 static void MdApp.show_library(MdApp state) {
   state.notes.open = true;
-  if (state.notes.root) {
-    free(state.notes.pending_folder);
-    state.notes.pending_folder = strdup(state.notes.root.path);
+  if (state.notes.library.root) {
+    free(state.notes.library.pending_folder);
+    state.notes.library.pending_folder = strdup(state.notes.library.root.path);
   }
 }
 
 // Opens a top-level example in a clean untitled editor and shows the library.
 static void MdApp.show_first_example(MdApp state, const char *first) {
-  if (!strchr(first, '/') && !state.file.name && !state.file.dirty() && !state.file.busy())
-    state.file.open_note(state.file.directory.text(), String.new(first));
+  if (!strchr(first, '/') && !state.file.name && !state.file.dirty() && !state.file.busy() &&
+      !state.session_action) {
+    if (state.sessions_enabled)
+      state.session_target(state.open_welcome ? <fresh> : <open>,
+        state.file.directory.text(), String.new(first), NULL);
+    else state.file.open_note(state.file.directory.text(), String.new(first));
+  }
   state.show_library();
 }
 
 void MdApp.poll(MdApp state) {
   bool modal = state.file.dialog != 0;
-  state.tick_examples();
+  if (state.session_phase != <catalog> && !state.session_action) state.tick_examples();
   state.file.tick();
+  MdApp.poll_trash(state);
+  if (state.sessions_enabled && (state.session_phase != <catalog> || state.notes.trash.ready))
+    state.poll_sessions();
+  if (state.close_note && !state.file.busy() && !state.file.dialog && !state.session_action) {
+    state.close_note = false;
+    if (state.file.dirty()) {
+      state.close_note = true;
+      state.file.dialog = <unsaved>;
+    } else state.session_target(<remove>, NULL, NULL, NULL);
+  }
   if (modal && !state.file.dialog) state.editor.restore_focus();
   if (!state.exit) return;
   AppExitRequest request;
   if (state.exit.pending(&request) && request.id != state.exit_id) {
     state.exit_id = request.id;
-    state.file.command(request.kind);
+    if (state.sessions_enabled) state.queued_exit = request.kind;
+    else state.file.command(request.kind);
     if (state.file.dialog) state.editor.ownership(false);
+  }
+  if (state.queued_exit && !state.session_action && !state.file.busy() &&
+      state.session_phase != <catalog>) {
+    Symbol kind = state.queued_exit;
+    state.queued_exit = 0;
+    if (!state.sessions_enabled) state.file.command(kind);
+    else if (state.file.dialog) state.exit.respond(state.exit_id, <cancel>);
+    else state.session_target(<exit>, NULL, NULL, NULL);
   }
   if (state.file.exit_response) {
     state.exit.respond(state.exit_id, state.file.exit_response);
     state.file.exit_response = 0;
   }
-  state.exit.set_unsaved(state.file.dirty() || state.file.phase == <write> ||
-    state.file.phase == <probe>);
+  state.exit.set_unsaved(state.exit_pending_changes());
+}
+
+void MdApp.start_sessions(MdApp state, const char *filename, const char *session) {
+  state.sessions_enabled = true;
+  state.startup_file = filename ? strdup(filename) : NULL;
+  state.startup_session = session ? strdup(session) : NULL;
+  state.session_phase = <catalog>;
+  state.session_op = md_session_list();
+  state.notes.pins.read_from_store();
+  state.notes.trash.load();
+}
+
+static MdSession MdApp.find_session(MdApp state, const char *location, const char *name) {
+  if (state.notes.trash.contains_file(location, name)) return NULL;
+  for (MdSession slot = state.sessions; slot; slot = slot.next)
+    if (slot.matches(location, name)) return slot;
+  return NULL;
+}
+
+static bool md_paused_dirty(void *data, const char *location, const char *name) {
+  MdApp state = data;
+  MdSession slot = MdApp.find_session(state, location, name);
+  if (!slot && !md_browser())
+    for (MdSession known = state.sessions; known; known = known.next)
+      if (known.dirty && known.name && !strcmp(known.name, name)) {
+        slot = MdApp.find_session(state, session_location(String.new(location)), name);
+        break;
+      }
+  return slot && slot.dirty;
+}
+
+static void MdApp.select_file(MdApp state) {
+  MdFile file = state.file;
+  if (state.sessions_enabled && file.dialog == <open> && !file.busy() && file.path.buffer[0]) {
+    String location = file.directory.text(), name = file.path.text();
+    file.cancel();
+    state.session_target(<open>, location, name, NULL);
+  } else file.select();
+}
+
+void MdApp.session_target(MdApp state, Symbol action, String location, String name, MdSession slot) {
+  if (state.session_action || state.session_phase == <catalog> || state.file.busy()) return;
+  location = session_location(location);
+  if (action == <open> && !slot) {
+    const char *current_location = state.file.store ? state.file.store.location : state.file.location;
+    if (current_location && state.file.name && location && name &&
+        !strcmp(current_location, location) && !strcmp(state.file.name, name)) return;
+    slot = MdApp.find_session(state, location, name);
+  }
+  if (action == <open> && state.notes.trash.contains_file(slot ? slot.location : location,
+      slot ? slot.name : name)) {
+    state.file.message(<notice>, "That note is in Trash.");
+    return;
+  }
+  if (slot && slot == state.active_session) return;
+  if (slot && slot.damaged) {
+    state.file.message(<error>, "This draft's checkpoint is unreadable.");
+    state.file.dialog = <error>;
+    return;
+  }
+  free(state.target_location); state.target_location = location ? strdup(location) : NULL;
+  free(state.target_name); state.target_name = name ? strdup(name) : NULL;
+  state.target_session = slot;
+  state.session_action = action;
+  state.session_wait_frame = true;
+  state.checkpoint_failed = false;
+  state.checkpoint_forked = false;
+  state.editor.ownership(false);
+}
+
+static bool MdApp.session_needs_checkpoint(MdApp state) {
+  if (!state.active_session)
+    return state.file.name || state.file.dirty() || state.editor.document.history.count;
+  return !state.active_session.version[0] ||
+    !session_same_view(state.checkpoint_view, session_view(state.editor, state.session_scroll)) ||
+    state.checkpoint_save != state.file.save_revision;
+}
+
+static bool MdApp.exit_pending_changes(MdApp state) {
+  if (!state.sessions_enabled)
+    return state.file.dirty() || state.file.phase == <write> || state.file.phase == <probe>;
+  return state.file.busy() ||
+    state.session_phase == <checkpoint> || state.session_needs_checkpoint();
+}
+
+static void MdApp.session_error(MdApp state, const char *message) {
+  state.pending_visit = 0;
+  md_session_close(state.session_op); state.session_op = NULL;
+  state.staged_file.close(); state.staged_file = NULL;
+  state.staged_editor.close(); state.staged_editor = NULL;
+  state.session_phase = 0;
+  state.target_session = NULL;
+  if (state.session_action == <exit> && state.exit)
+    state.exit.respond(state.exit_id, <cancel>);
+  bool switching = state.session_action != 0;
+  state.session_action = 0;
+  state.checkpoint_failed = true;
+  if (state.file.phase == <intent>) {
+    state.file.phase = 0;
+    state.file.dialog = <error>;
+    state.save_checkpoint_failed = true;
+    switching = true;
+  }
+  state.file.message(switching ? <error> : <warning>, String.new(message));
+  if (switching) state.file.dialog = <error>;
+  state.editor.restore_focus();
+}
+
+void MdApp.save_without_checkpoint(MdApp state) {
+  if (!state.save_checkpoint_failed || state.file.busy()) return;
+  state.save_checkpoint_failed = false;
+  state.file.dialog = 0;
+  state.file.submit_save();
+}
+
+static void MdApp.write_checkpoint(MdApp state, bool boundary) {
+  if (boundary)
+    state.editor.checkpoint_boundary(state.file.text.buffer, state.file.text.capacity);
+  if (!state.active_session) {
+    MdSession slot = MdSession.new();
+    if (!md_session_id(slot.id)) {
+      slot.close();
+      MdApp.session_error(state, "Could not identify this editing session. Your draft was kept.");
+      return;
+    }
+    slot.next = state.sessions;
+    state.sessions = state.active_session = slot;
+  }
+  state.session_phase = <checkpoint>;
+  state.checkpointing_save = state.file.phase == <intent>;
+  state.submitted_view = session_view(state.editor, state.session_scroll);
+  state.submitted_save = state.file.save_revision;
+  try {
+    state.session_op = session_checkpoint(state.active_session, state.file, state.editor, state.session_scroll);
+  } catch %(*): { state.session_op = NULL; }
+  state.checkpoint_due = state.checkpoint_first = 0;
+}
+
+static void MdApp.open_staged_file(MdApp state, String location, String name) {
+  MdFile file = state.staged_file;
+  if (location && name) file.open_note(location, name);
+}
+
+static void MdApp.stage_target(MdApp state) {
+  if (state.target_session) {
+    state.session_phase = <reading>;
+    state.session_op = md_session_read(state.target_session.id);
+    return;
+  }
+  String location = String.new(state.target_location), name = String.new(state.target_name);
+  Symbol action = state.session_action;
+  state.staged_file = MdFile.new(state.file.text.capacity, NULL);
+  state.staged_file.directory.set(state.file.directory.text());
+  state.session_phase = <load-file>;
+  if (action == <create>) state.staged_file.create_note(location, name);
+  else if (action == <open> || action == <fresh>) {
+    MdApp.open_staged_file(state, location, name);
+  }
+}
+
+static void MdApp.after_remove(MdApp state) {
+  MdSession slot = state.active_session;
+  if (slot) {
+    MdSession *at = &state.sessions;
+    while (*at && *at != slot) at = &(*at).next;
+    if (*at) *at = slot.next;
+    state.active_session = NULL;
+    slot.close();
+  }
+  state.target_session = NULL;
+  for (MdSession slot = state.sessions; slot; slot = slot.next) {
+    if (state.notes.trash.contains_file(slot.location, slot.name)) continue;
+    state.target_session = slot;
+    break;
+  }
+  MdApp.stage_target(state);
+}
+
+static bool MdApp.current_file_is(MdApp state, const char *location, const char *name) {
+  const char *current = state.file.store ? state.file.store.location : state.file.location;
+  return current && state.file.name && location && name &&
+    !strcmp(current, location) && !strcmp(state.file.name, name);
+}
+
+static void MdApp.reload_notes(MdApp state) {
+  MdNotes pane = state.notes;
+  MdNoteTree *trees[] = {&pane.library, &pane.pinned_folder};
+  for (int i = 0; i < 2; i++) {
+    MdNoteTree *tree = trees[i];
+    if (tree->root) {
+      free(tree->pending_folder);
+      tree->pending_folder = strdup(tree->root.path);
+    }
+  }
+}
+
+static void MdApp.poll_trash(MdApp state) {
+  MdTrash trash = state.notes.trash;
+  Symbol result = trash.tick();
+  if (!result) return;
+  if (result == <failed>) {
+    if (state.session_phase == <trash-op>) MdApp.session_error(state, trash.error);
+    else state.file.message(<error>, String.new(trash.error));
+    trash.error = NULL;
+    return;
+  }
+  MdApp.reload_notes(state);
+  if (result == <restored>) {
+    state.file.message(<notice>, "Note restored.");
+    return;
+  }
+  if (MdApp.current_file_is(state, state.target_location, state.target_name)) {
+    MdApp.stage_target(state);
+    state.staged_file.message(<notice>, "Note moved to Trash.");
+  } else {
+    state.session_phase = state.session_action = 0;
+    state.editor.restore_focus();
+    state.file.message(<notice>, "Note moved to Trash.");
+  }
+}
+
+static void MdApp.begin_session_action(MdApp state) {
+  Symbol action = state.session_action;
+  if (!action || state.session_wait_frame || state.file.busy()) return;
+  if (action == <remove>) {
+    if (!state.active_session || !state.active_session.version[0]) MdApp.after_remove(state);
+    else {
+      state.session_phase = <removing>;
+      state.session_op = md_session_remove(state.active_session.id, state.active_session.version);
+    }
+    return;
+  }
+  if (state.session_needs_checkpoint()) {
+    MdApp.write_checkpoint(state, true);
+    return;
+  }
+  if (action == <trash>) {
+    bool current = MdApp.current_file_is(state, state.target_location, state.target_name);
+    FileVersion expected = current ? state.file.version : NULL;
+    MdTrash trash = state.notes.trash;
+    if (trash.start_move(String.new(state.target_location), String.new(state.target_name), expected))
+      state.session_phase = <trash-op>;
+    else MdApp.session_error(state, trash.error ? trash.error : "Could not move that note to Trash.");
+    return;
+  }
+  if (action == <exit>) {
+    state.session_action = 0;
+    if (state.exit) state.exit.respond(state.exit_id, <accept>);
+  } else MdApp.stage_target(state);
+}
+
+static void MdApp.finish_catalog(MdApp state, int status) {
+  if (status == MD_SESSION_OK) {
+    state.sessions = session_catalog(state.session_op);
+    state.notes.paused_dirty = md_paused_dirty;
+    state.notes.paused_user = state;
+    state.notes.can_trash = true;
+    state.file.protect_save = true;
+    if (state.sessions) state.notes.open = true;
+  } else {
+    state.sessions_enabled = false;
+    state.file.message(<warning>, "Session storage is unavailable. Save changes before switching notes.");
+  }
+  md_session_close(state.session_op); state.session_op = NULL;
+  state.session_phase = 0;
+  if (state.startup_session) {
+    for (MdSession slot = state.sessions; slot; slot = slot.next) {
+      if (slot.damaged || state.notes.trash.contains_file(slot.location, slot.name) ||
+          strcmp(slot.id, state.startup_session) ||
+          (state.startup_file && (!slot.name || strcmp(slot.name, state.startup_file)))) continue;
+      state.session_target(<open>, NULL, NULL, slot);
+      break;
+    }
+    free(state.startup_session); state.startup_session = NULL;
+    if (state.session_action) {
+      free(state.startup_file); state.startup_file = NULL;
+      return;
+    }
+  }
+  if (state.startup_file) {
+    String name = String.new(state.startup_file);
+    if (state.sessions_enabled) {
+      if (md_browser())
+        state.session_target(<open>, state.file.directory.text(), name, NULL);
+      else {
+        Path path = Path.absolute(name);
+        state.session_target(<open>, path.dirname(), path.basename(), NULL);
+      }
+    } else state.file.open_initial(name);
+    free(state.startup_file); state.startup_file = NULL;
+  } else if (state.sessions && !state.open_welcome) {
+    MdSession chosen = NULL;
+    for (MdSession slot = state.sessions; slot; slot = slot.next) {
+      if (slot.damaged || state.notes.trash.contains_file(slot.location, slot.name)) continue;
+      if (!chosen || slot.dirty) chosen = slot;
+      if (slot.dirty) break;
+    }
+    if (chosen) state.session_target(<open>, NULL, NULL, chosen);
+  }
+}
+
+static void MdApp.poll_sessions(MdApp state) {
+  Symbol phase = state.session_phase;
+  if (phase == <ready> || phase == <trash-op>) return;
+  if (!phase) {
+    if (state.file.phase == <intent>) MdApp.write_checkpoint(state, false);
+    else MdApp.begin_session_action(state);
+    return;
+  }
+  if (phase == <load-file> || phase == <original>) {
+    MdFile file = state.staged_file;
+    file.tick();
+    if (file.busy()) return;
+    MdEditor editor = MdEditor.new();
+    state.staged_editor = editor;
+    if (phase == <original>) {
+      bool restored = false;
+      try {
+        restored = session_restore(state.session_op, state.target_session, file, editor,
+          &state.restore_scroll);
+      } catch %(*): { restored = false; }
+      md_session_close(state.session_op); state.session_op = NULL;
+      if (!restored) {
+        MdApp.session_error(state, "Could not restore that note's checkpoint. Your current note was kept.");
+        return;
+      }
+    } else if (file.dialog) {
+      const char *status = file.status && *file.status ? file.status : "Could not open that note.";
+      String message = String.new(status);
+      MdApp.session_error(state, message);
+      return;
+    }
+    state.session_phase = <ready>;
+    return;
+  }
+  int status = md_session_status(state.session_op);
+  if (status == MD_SESSION_PENDING) return;
+  if (phase == <catalog>) { MdApp.finish_catalog(state, status); return; }
+  if (status == MD_SESSION_CONFLICT && phase == <checkpoint> && !state.checkpoint_forked) {
+    md_session_close(state.session_op); state.session_op = NULL;
+    state.active_session = NULL;
+    state.checkpoint_forked = true;
+    MdApp.write_checkpoint(state, state.session_action != 0);
+    return;
+  }
+  if (status != MD_SESSION_OK) {
+    if (status == MD_SESSION_UNCERTAIN && phase == <checkpoint>)
+      memcpy(state.active_session.version, md_session_version(state.session_op), 33);
+    MdApp.session_error(state, status == MD_SESSION_CONFLICT ?
+      "This draft changed in another window. Your current note was kept." :
+      "Could not store or read the editing session. Your current note was kept.");
+    return;
+  }
+  if (phase == <reading>) {
+    MdSession slot = state.target_session;
+    size_t size;
+    const unsigned char *metadata = md_session_metadata(state.session_op, &size);
+    if (!slot.describe(metadata, size)) {
+      MdApp.session_error(state, "The session record is unreadable. Your current note was kept.");
+      return;
+    }
+    memcpy(slot.version, md_session_version(state.session_op), 33);
+    state.staged_file = MdFile.new(state.file.text.capacity, NULL);
+    state.staged_file.directory.set(state.file.directory.text());
+    MdApp.open_staged_file(state, String.new(slot.location), String.new(slot.name));
+    state.session_phase = <original>;
+    return;
+  }
+  if (phase == <checkpoint>) {
+    MdSession slot = state.active_session;
+    memcpy(slot.version, md_session_version(state.session_op), 33);
+    const char *location = state.file.store ? state.file.store.location : state.file.location;
+    free(slot.location); slot.location = location ? strdup(location) : NULL;
+    free(slot.name); slot.name = state.file.name ? strdup(state.file.name) : NULL;
+    slot.dirty = state.file.dirty();
+    state.checkpoint_view = state.submitted_view;
+    state.checkpoint_save = state.submitted_save;
+    state.checkpoint_forked = false;
+    if (state.checkpointing_save && state.file.phase == <intent>) state.file.submit_save();
+  }
+  md_session_close(state.session_op); state.session_op = NULL;
+  state.session_phase = 0;
+  if (phase == <removing>) MdApp.after_remove(state);
+  else MdApp.begin_session_action(state);
+}
+
+static void MdApp.install_session(MdApp state) {
+  if (state.session_phase != <ready>) return;
+  if (state.visit_count && !state.file.name && state.active_session && !state.active_session.name)
+    memcpy(state.visits[state.visit_at].draft, state.active_session.id, 33);
+  state.file.close();
+  state.editor.close();
+  state.file = state.staged_file; state.staged_file = NULL;
+  state.file.protect_save = true;
+  state.editor = state.staged_editor; state.staged_editor = NULL;
+  state.active_session = state.target_session; state.target_session = NULL;
+  state.file.replaced = false;
+  state.notice_revision = state.file.status_revision;
+  state.notice_until = 0;
+  state.open_welcome = false;
+  state.session_scroll = state.restore_scroll;
+  state.checkpoint_view = state.observed_view = session_view(state.editor, state.session_scroll);
+  state.checkpoint_save = state.file.save_revision;
+  state.checkpoint_due = state.checkpoint_first = 0;
+  state.session_phase = state.session_action = 0;
+  state.editor.request_focus();
+}
+
+static void MdApp.schedule_checkpoint(MdApp state, Ui ui, double now) {
+  state.session_scroll = state.editor.checkpoint_scroll();
+  MdSessionView view = session_view(state.editor, state.session_scroll);
+  if (!session_same_view(view, state.observed_view)) {
+    state.observed_view = view;
+    state.checkpoint_failed = false;
+    state.checkpoint_due = now + .35;
+    if (!state.checkpoint_first) state.checkpoint_first = now;
+  }
+  if (state.session_wait_frame) {
+    state.session_wait_frame = false;
+    ui.request_redraw();
+  }
+  if (state.session_phase || state.session_action) { ui.request_wakeup(.02); return; }
+  if (state.file.busy() || state.file.dialog || state.checkpoint_failed ||
+      !state.session_needs_checkpoint() ||
+      (!session_small(state.editor) && state.checkpoint_save == state.file.save_revision)) return;
+  double due = state.checkpoint_due;
+  if (state.checkpoint_first) due = fmin(due, state.checkpoint_first + 2);
+  if (now < due) ui.request_wakeup(due - now);
+  else {
+    MdApp.write_checkpoint(state, false);
+    ui.request_wakeup(.02);
+  }
+}
+
+bool MdApp.has_modified(MdApp state) {
+  if (state.file.dirty()) return true;
+  for (MdSession slot = state.sessions; slot; slot = slot.next)
+    if (slot != state.active_session && slot.dirty &&
+        !state.notes.trash.contains_file(slot.location, slot.name)) return true;
+  return false;
+}
+
+static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
+  bool active_dirty = state.file.dirty();
+  state.notes.modified_last = (cui_rect){0};
+  ui.disabled (disabled)
+  ui.column (id: "modified-file-list", width: fill, pad: MD_NAV_PAD, gap: 0) {
+    if (active_dirty && !state.active_session) {
+      String label = String.new(state.file.name ? state.file.name : "Untitled") + "  •";
+      ui.tree (label, NULL, leaf: true, icon: CUI_ICON_FILE_TEXT, selected: true) { }
+      state.notes.modified_last = ui.last_rect();
+    }
+    for (MdSession slot = state.sessions; slot; slot = slot.next) {
+      bool active = slot == state.active_session;
+      if (!(active ? active_dirty : slot.dirty) ||
+          state.notes.trash.contains_file(slot.location, slot.name)) continue;
+      const char *name = active ? state.file.name : slot.name;
+      const char *location = active ? state.file.location : slot.location;
+      String label = String.new(slot.damaged ? "Unreadable draft" : (name ? name : "Untitled")) + "  •";
+      ui.id (String.new(slot.id)) {
+        MdNotes pane = state.notes;
+        cui_rect rect = ui.get_rect(ui.make_id("modified-row"));
+        bool hovered = md_hovered(ui, rect);
+        if (location && hovered) pane.set_hint(String.new(location));
+        ui.box (id: "modified-row", width: fill)
+        ui.item (row, selected: active) {
+          md_sidebar_label(ui, label, CUI_ICON_FILE_TEXT, active,
+            hovered && !active && !row.hovered, false, hovered ? 94 : 8);
+          pane.modified_last = rect;
+          if (row.clicked && !active) state.session_target(<open>, NULL, NULL, slot);
+          if (hovered)
+            ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
+              if (name && location) {
+                pane.draw_bookmark(ui, location, name);
+                pane.draw_trash_button(ui, location, name);
+              }
+              if (active && pane.row_tool(ui, CUI_ICON_X, "Close note", false, false))
+                state.command(<close>);
+            }
+        }
+      }
+    }
+  }
+  state.notes.modified_list = ui.get_rect(ui.make_id("modified-file-list"));
 }
 
 // Names typed in the pane gain a Markdown extension when they have none.
@@ -430,13 +1025,113 @@ static void MdApp.set_notes_root(MdApp state) {
 }
 
 static void MdApp.stop_naming(MdApp state) {
+  state.notes.naming_base = false;
   if (!state.notes.naming) return;
   state.notes.naming = false;
   if (state.file.status_kind == <error> && !state.file.dialog) state.file.message(0, NULL);
 }
 
+static bool md_same_location(const char *left, const char *right) =>
+  left == right || (left && right && !strcmp(left, right));
+
+static void MdApp.record_visit(MdApp state) {
+  if (state.pending_visit || state.session_action || state.session_phase == <catalog> ||
+      state.file.busy() || state.file.dialog) return;
+  MdNotes pane = state.notes;
+  MdNoteTree *tree = pane.tree();
+  const char *root = tree->pending_folder ? tree->pending_folder : tree->root ? tree->root.path : NULL;
+  const char *pin_base = pane.browsing_pin() ? tree->base
+    : pane.view == MD_VIEW_PIN_DOCUMENT ? pane.pin_document_folder : NULL;
+  const char *location = state.file.name ? (state.file.store ? state.file.store.location : state.file.location) : NULL;
+  const char *draft = !state.file.name && state.active_session ? state.active_session.id : "";
+  if (state.visit_count) {
+    MdVisit *current = &state.visits[state.visit_at];
+    if (current->view == pane.view && (!current->root || md_same_location(current->root, root)) &&
+        md_same_location(current->pin_base, pin_base) && md_same_location(current->location, location) &&
+        md_same_location(current->name, state.file.name)) {
+      if (root && !current->root) current->root = strdup(root);
+      if (*draft) memcpy(current->draft, draft, 33);
+      return;
+    }
+    for (int i = state.visit_at + 1; i < state.visit_count; i++) md_visit_clear(&state.visits[i]);
+    state.visit_count = state.visit_at + 1;
+  }
+  if (state.visit_count == MD_NAV_HISTORY) {
+    md_visit_clear(&state.visits[0]);
+    memmove(state.visits, state.visits + 1, (MD_NAV_HISTORY - 1) * sizeof(MdVisit));
+    state.visit_count--;
+  }
+  state.visit_at = state.visit_count++;
+  MdVisit *visit = &state.visits[state.visit_at];
+  *visit = (MdVisit){.view = pane.view, .root = root ? strdup(root) : NULL,
+    .pin_base = pin_base ? strdup(pin_base) : NULL, .location = location ? strdup(location) : NULL,
+    .name = state.file.name ? strdup(state.file.name) : NULL};
+  if (*draft) memcpy(visit->draft, draft, 33);
+}
+
+static int MdApp.visit_in_direction(MdApp state, int direction) {
+  for (int i = state.visit_at + direction; i >= 0 && i < state.visit_count; i += direction) {
+    MdVisit *visit = &state.visits[i];
+    if (!state.notes.trash.contains_file(visit->location, visit->name)) return i;
+  }
+  return -1;
+}
+
+static void MdApp.finish_visit(MdApp state) {
+  if (!state.pending_visit || state.session_action || state.file.busy() || state.file.dialog) return;
+  int index = state.pending_visit - 1;
+  state.pending_visit = 0;
+  MdVisit *visit = &state.visits[index];
+  if (visit->name ? !MdApp.current_file_is(state, visit->location, visit->name) : state.file.name != NULL)
+    return;
+  state.visit_at = index;
+  MdNotes pane = state.notes;
+  if ((visit->pin_base && pane.pins.loaded && !pane.pins.has_pin(visit->pin_base,
+        visit->view == MD_VIEW_PIN_DOCUMENT ? visit->name : "")) ||
+      (visit->view == MD_VIEW_MODIFIED && !state.has_modified())) {
+    free(visit->pin_base); visit->pin_base = NULL;
+    visit->view = MD_VIEW_NOTES;
+  }
+  pane.clear_document_pin();
+  pane.view = visit->view;
+  if (visit->view == MD_VIEW_PIN_DOCUMENT && visit->pin_base && visit->name) {
+    pane.pin_document_folder = strdup(visit->pin_base);
+    pane.pin_document_name = strdup(visit->name);
+  } else if (visit->view == MD_VIEW_PIN_FOLDER && visit->pin_base &&
+      !md_same_location(pane.pinned_folder.base, visit->pin_base)) {
+    pane.close_pinned_folder();
+    pane.pinned_folder.base = strdup(visit->pin_base);
+  }
+  MdNoteTree *tree = pane.tree();
+  if (visit->root && (!tree->root || strcmp(tree->root.path, visit->root)))
+    pane.reroot(String.new(visit->root), NULL);
+}
+
+static void MdApp.step_visit(MdApp state, int direction) {
+  int index = state.visit_in_direction(direction);
+  if (index < 0) return;
+  MdApp.stop_naming(state);
+  state.pending_visit = index + 1;
+  MdVisit *visit = &state.visits[index];
+  MdSession draft = NULL;
+  if (!visit->name && visit->draft[0])
+    for (MdSession slot = state.sessions; slot; slot = slot.next)
+      if (!slot.name && !strcmp(slot.id, visit->draft)) { draft = slot; break; }
+  if (state.sessions_enabled) {
+    if (visit->name || draft)
+      state.session_target(<open>, String.new(visit->location), String.new(visit->name), draft);
+    else if (state.file.name || state.active_session)
+      state.session_target(<new>, NULL, NULL, NULL);
+  } else if (visit->name && !MdApp.current_file_is(state, visit->location, visit->name))
+    state.file.open_note(String.new(visit->location), String.new(visit->name));
+  else if (!visit->name && state.file.name) state.file.command(<new>);
+  state.finish_visit();
+}
+
 void MdApp.draw(MdApp state, Ui ui) {
   state.poll();
+  state.install_session();
+  state.finish_visit();
   // The preceding canvas must finish before its editor is released.
   bool replaced = state.file.replaced;
   if (replaced) {
@@ -457,9 +1152,15 @@ void MdApp.draw(MdApp state, Ui ui) {
   state.options.status_text = state.footer_status(now);
   if (state.notice_until > now) ui.request_wakeup(state.notice_until - now);
   bool navigation = state.notes.open;
-  if (navigation && !state.notes.root) MdApp.set_notes_root(state);
+  if (navigation && !state.notes.library.root) MdApp.set_notes_root(state);
   state.notes.tick();
-  if (state.notes.root && !state.file.busy() && state.file.location)
+  if (state.notes.naming_base && state.notes.view == MD_VIEW_NOTES && state.notes.at_base()) {
+    state.notes.naming_base = false;
+    state.command(<new-note>);
+  }
+  if (state.notes.pins.tick()) ui.request_redraw();
+  if (state.notes.pins.op || state.notes.trash.action) ui.request_wakeup(0.02);
+  if (state.notes.tree()->root && !state.file.busy() && state.file.location)
     state.notes.ensure_listed(state.file.location, state.file.name);
   if (state.notes.naming) state.editor.ownership(false);
   if (navigation) {
@@ -488,20 +1189,27 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (fabsf(state.editor.rect.w - editor_width) > 0.5f) ui.request_redraw();
   Symbol action = state.notes.action;
   state.notes.action = 0;
-  if (action == <folder>) state.notes.picker = true;
+  if (action == <trash-note>) {
+    if (state.sessions_enabled && !state.notes.trash.action)
+      state.session_target(<trash>, String.new(state.notes.trash_location),
+        String.new(state.notes.trash_name), NULL);
+    free(state.notes.trash_location); state.notes.trash_location = NULL;
+    free(state.notes.trash_name); state.notes.trash_name = NULL;
+  } else if (action == <restore>) {
+    state.notes.trash.start_restore(state.notes.restore_id);
+  } else if (action == <folder>) state.notes.picker = true;
   else if (action == <hide>) state.command(<notes>);
-  else if (action == <back>) state.notes.go_back();
-  else if (action == <forward>) state.notes.go_forward();
-  else if (action == <home>) state.notes.go_home();
+  else if (action == <back>) state.step_visit(-1);
+  else if (action == <forward>) state.step_visit(1);
   else if (action == <dismiss>) MdApp.stop_naming(state);
-  else if (action == <refresh>) {
-    free(state.notes.pending_folder);
-    state.notes.pending_folder = strdup(state.notes.root.path);
-  } else if (action) state.command(action);
+  else if (action == <refresh>) state.reload_notes();
+  else if (action) state.command(action);
   if (action) ui.request_redraw();
   if (state.notes.selected_name) {
     md_native_action("document.open");
-    state.file.open_note(String.new(state.notes.selected_location), String.new(state.notes.selected_name));
+    if (state.sessions_enabled)
+      state.session_target(<open>, String.new(state.notes.selected_location), String.new(state.notes.selected_name), NULL);
+    else state.file.open_note(String.new(state.notes.selected_location), String.new(state.notes.selected_name));
     state.poll();
     if (state.file.dialog) state.editor.ownership(false);
     free(state.notes.selected_location); state.notes.selected_location = NULL;
@@ -512,11 +1220,12 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (replaced) state.editor.request_focus();
   state.draw_file_dialog(ui);
   state.notes.draw_picker(ui);
+  state.record_visit();
   if (state.file.replaced || state.result.changed) ui.request_redraw();
   if (state.file.busy() || state.example_operation) ui.request_wakeup(0.02);
+  if (state.sessions_enabled) state.schedule_checkpoint(ui, now);
   if (state.window) state.publish_title();
-  if (state.exit) state.exit.set_unsaved(state.file.dirty() || state.file.phase == <write> ||
-    state.file.phase == <probe>);
+  if (state.exit) state.exit.set_unsaved(state.exit_pending_changes());
 }
 
 // Time is supplied by Ui during drawing and explicitly by focused checks.
@@ -532,6 +1241,7 @@ String MdApp.footer_status(MdApp state, double now) {
     state.notice_until = 0;
   }
   if (file.busy()) return "Working...";
+  if (state.session_action) return "Switching notes…";
   if (file.dialog == <error> || file.dialog == <conflict> || file.status_kind == <error>)
     return String.new(file.status);
   if (file.status_kind == <warning>) return String.new(file.status);
@@ -558,8 +1268,48 @@ static bool md_app_tool(Ui ui, String icon, String name, bool on, bool disabled)
   ui.icon_button(icon, variant: ghost, size: sm, tooltip: name,
                  selected: on, disabled: disabled);
 
-// The sidebar header shares the editor command bar's height and bottom rule,
-// and its Hide button sits where the editor's Show button appears. Its footer
+static bool MdApp.pinned_document_open(MdApp state) {
+  MdNotes pane = state.notes;
+  MdFile file = state.file;
+  const char *folder = file.store ? file.store.location : file.location;
+  if (!folder || !file.name || !pane.pin_document_folder || !pane.pin_document_name ||
+      strcmp(file.name, pane.pin_document_name)) return false;
+  if (!strcmp(folder, pane.pin_document_folder)) return true;
+  return !strcmp(folder, session_location(String.new(pane.pin_document_folder)));
+}
+
+static void MdApp.draw_rail_sections(MdApp state, Ui ui, float toolbar_height, bool modified, bool disabled) {
+  MdNotes pane = state.notes;
+  if (pane.collections_hidden) {
+    state.draw_collections(ui, modified, disabled);
+    state.draw_sidebar_body(ui, disabled);
+    return;
+  }
+  float total = ui.viewport_size().y - toolbar_height - 32;
+  float available = fmaxf(2, total - 1);
+  float contents = (MD_VIEW_PIN_FOLDER + pane.visible_pin_count()) * MD_NAV_ROW_HEIGHT + 2 * MD_COLLECTION_PAD;
+  float min_picker = fminf(MD_NAV_ROW_HEIGHT + 2 * MD_COLLECTION_PAD, available / 2);
+  float min_body = fmaxf(fminf(96, available / 2), available - contents);
+  float full = available - min_body;
+
+  // Zero means the picker follows its content as rows are added or removed.
+  if (pane.collection_height_limit >= contents - 1) pane.collection_height_limit = 0;
+  float height = pane.collection_height_limit > 0 ? fminf(full, pane.collection_height_limit) : full;
+  float ratio = fmaxf(min_picker, height) / available;
+  float before = ratio;
+  ui.split_begin("collection-split", ratio, (cui_split_opts){.vertical = true,
+    .min_first = min_picker, .min_second = min_body, .width = CUI_FILL, .height = CUI_FILL});
+  if (ratio != before) {
+    float dragged = fminf(full, fmaxf(min_picker, ratio * total));
+    pane.collection_height_limit = dragged >= full - MD_COLLECTION_PAD ? 0 : dragged;
+  }
+  state.draw_collections(ui, modified, disabled);
+  ui.split_next();
+  state.draw_sidebar_body(ui, disabled);
+  ui.split_end();
+}
+
+// The sidebar header shares the editor command bar's height and bottom rule. Its footer
 // matches the editor's status bar and names what the hovered control does.
 static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
   MdNotes pane = state.notes;
@@ -567,39 +1317,59 @@ static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
   // A note the sidebar is opening shows no dialog, so the sidebar stays undimmed.
   bool busy = state.file.busy() && !state.file.staged;
   bool disabled = (state.file.dialog && !state.file.staged) || pane.picker ||
-    state.editor.dialog_open();
+    state.editor.dialog_open() || state.session_action != 0 ||
+    (pane.trash.ready && pane.trash.action != 0);
+  bool modified = state.has_modified();
+  if (pane.pinned_folder.base && pane.pins.loaded &&
+      !pane.pins.has_pin(pane.pinned_folder.base, "")) {
+    if (pane.browsing_pin()) pane.view = MD_VIEW_NOTES;
+    pane.close_pinned_folder();
+  }
+  if (pane.view == MD_VIEW_PIN_DOCUMENT &&
+      (pane.trash.contains_file(pane.pin_document_folder, pane.pin_document_name) ||
+        (pane.pins.loaded && !pane.pins.has_pin(pane.pin_document_folder, pane.pin_document_name)) ||
+        (!state.session_action && !state.file.busy() && !state.pinned_document_open()))) {
+    pane.clear_document_pin();
+    pane.view = MD_VIEW_NOTES;
+  }
+  if (pane.view == MD_VIEW_MODIFIED && !modified) pane.view = MD_VIEW_NOTES;
+  pane.hint[0] = 0;
+  pane.path_control = pane.new_control = pane.bookmark_control =
+    pane.trash_control = pane.restore_control = (cui_rect){0};
   ui.id ("notes-rail")
   ui.column (width: fill, height: fill, gap: 0, bg: surface,
       max_width: width) {
     ui.column (id: "rail-toolbar", width: fill, height: height, bg: surface, gap: 0) {
       ui.disabled (disabled)
       ui.row (width: fill, height: height > 42 ? 36 : 41, pad_left: 6, pad_right: 6, gap: 2) {
-        if (md_app_tool(ui, CUI_ICON_PANEL_LEFT, "Hide sidebar", false, false)) pane.action = <hide>;
-        pane.toggle_control = ui.last_rect();
-        if (md_app_tool(ui, CUI_ICON_ARROW_LEFT, "Back", false, !pane.can_go_back()))
+        if (md_app_tool(ui, CUI_ICON_MENU, "Show or hide collections", !pane.collections_hidden, false)) {
+          pane.collections_hidden = !pane.collections_hidden;
+          ui.request_redraw();
+        }
+        pane.collections_control = ui.last_rect();
+        if (md_app_tool(ui, CUI_ICON_ARROW_LEFT, "Back", false, state.visit_in_direction(-1) < 0))
           pane.action = <back>;
         pane.back_control = ui.last_rect();
-        if (md_app_tool(ui, CUI_ICON_ARROW_RIGHT, "Forward", false, !pane.can_go_forward()))
+        if (md_app_tool(ui, CUI_ICON_ARROW_RIGHT, "Forward", false, state.visit_in_direction(1) < 0))
           pane.action = <forward>;
         pane.forward_control = ui.last_rect();
-        if (md_app_tool(ui, CUI_ICON_REFRESH_CW, "Reload notes", false, !pane.root))
+        if (md_app_tool(ui, CUI_ICON_REFRESH_CW, "Reload notes", false, !pane.library.root))
           pane.action = <refresh>;
         pane.reload_control = ui.last_rect();
         ui.spacer();
-        if (!md_browser()) {
+        pane.open_control = (cui_rect){0};
+        if (!md_browser() && pane.view == MD_VIEW_NOTES) {
           if (md_app_tool(ui, CUI_ICON_FOLDER_OPEN, "Open folder…", false, false)) pane.action = <folder>;
           pane.open_control = ui.last_rect();
         }
-        if (md_app_tool(ui, CUI_ICON_HOUSE, "Home folder", false, pane.at_home()))
-          pane.action = <home>;
-        pane.home_control = ui.last_rect();
+        if (md_app_tool(ui, CUI_ICON_PANEL_LEFT, "Hide sidebar", false, false)) pane.action = <hide>;
+        pane.toggle_control = ui.last_rect();
       }
       if (height > 42) ui.spacer();
       ui.box (width: fill, height: 1, bg: border_subtle) { }
     }
     pane.header_rect = ui.get_rect(ui.make_id("rail-toolbar"));
-    pane.draw_body(ui, state.file.location, state.file.name, state.file.dirty(),
-      state.file.text.buffer, disabled || busy);
+    MdApp.draw_rail_sections(state, ui, height, modified, disabled || busy);
     String hint = String.new(pane.hint);
     if (!hint.len()) {
       cui_rect rail = ui.get_rect(ui.make_id("rail-toolbar"));
@@ -618,16 +1388,196 @@ static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
   pane.rect = ui.last_rect();
 }
 
+static void MdApp.draw_collections(MdApp state, Ui ui, bool modified, bool disabled) {
+  MdNotes pane = state.notes;
+  pane.first_pin = (cui_rect){0};
+  pane.selected_pin = (cui_rect){0};
+  pane.collection_viewport = (cui_rect){0};
+  memset(pane.view_controls, 0, sizeof pane.view_controls);
+  if (pane.collections_hidden) { pane.drag_pin = 0; return; }
+  String labels[] = {"Notes", "Modified", "Archived", "Trash"};
+  String icons[] = {CUI_ICON_HOUSE, CUI_ICON_PENCIL, CUI_ICON_ARCHIVE, CUI_ICON_TRASH_2};
+  bool enabled[] = {true, modified, false, pane.trash.entries != NULL};
+  ui.box (width: fill, height: fill, pad_y: MD_COLLECTION_PAD) {
+    cui_rect viewport = ui.get_rect(ui.make_id("collection-picker"));
+    pane.collection_viewport = viewport;
+    ui.scroll (id: "collection-picker", width: fill, height: fill) {
+      ui.column (width: fill, pad_left: MD_NAV_PAD, pad_right: MD_NAV_PAD, gap: 0) {
+        for (int i = 0; i < MD_VIEW_PIN_FOLDER; i++) {
+          bool inactive = disabled || !enabled[i];
+          ui.id (labels[i])
+          ui.disabled (inactive) {
+            cui_rect rect = ui.get_rect(ui.make_id("collection-row"));
+            bool hovered = md_hovered(ui, viewport) && md_hovered(ui, rect);
+            bool selected = pane.view == i;
+            ui.box (id: "collection-row", width: fill, opacity: inactive ? .48f : 1)
+            ui.item (row, selected: selected) {
+              md_sidebar_label(ui, labels[i], icons[i], selected,
+                hovered && !selected && !row.hovered, false, hovered && i == MD_VIEW_NOTES ? 34 : 8);
+              if (row.clicked) {
+                if (pane.view != i) MdApp.stop_naming(state);
+                pane.view = i;
+                if (i == MD_VIEW_NOTES) {
+                  if (!pane.at_base()) MdApp.stop_naming(state);
+                  pane.go_base();
+                }
+                ui.request_redraw();
+              }
+              pane.view_controls[i] = rect;
+              if (i == MD_VIEW_NOTES && hovered)
+                ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
+                  bool unavailable = !pane.library.root || (pane.at_base() &&
+                    pane.view == MD_VIEW_NOTES && pane.library.root.error);
+                  pane.new_control = pane.draw_new_note(ui, <new-base>, "New note in Notes", unavailable);
+                }
+            }
+          }
+        }
+        ui.disabled (disabled)
+          if (pane.draw_pins(ui, viewport,
+              state.file.location, state.file.name, state.file.dirty()))
+            MdApp.stop_naming(state);
+      }
+    }
+  }
+}
+
+static void MdApp.draw_outline(MdApp state, Ui ui, bool disabled) {
+  MdNotes pane = state.notes;
+  ui.disabled (disabled) {
+    if (!state.pinned_document_open() || !state.editor.buffer.text) {
+      ui.box (width: fill, pad_left: MD_NAV_TITLE_PAD, pad_top: MD_NAV_PAD) ui.muted("Opening note…");
+    } else {
+      Block outline = state.editor.outline();
+      if (!outline.length) {
+        ui.box (width: fill, pad_left: MD_NAV_TITLE_PAD, pad_top: MD_NAV_PAD) ui.muted("No headings");
+      } else {
+        const MdHeading *entries = outline.bytes;
+        const char *text = state.editor.document.content.text;
+        int first = 0, last = 0;
+        ui.id (String.new(pane.pin_document_folder))
+        ui.id (String.new(pane.pin_document_name)) {
+          cui_virtual_list_begin(ui, "document-outline", outline.length, MD_NAV_ROW_HEIGHT, CUI_FILL, &first, &last);
+          for (int i = first; i < last; i++) {
+            MdHeading entry = entries[i];
+            String title = entry.length ? String.new_len(text + entry.start, entry.length) : "Untitled heading";
+            ui.id (%"heading-$i")
+            ui.box (width: fill, height: CUI_PX(MD_NAV_ROW_HEIGHT),
+                pad_left: MD_NAV_PAD, pad_right: MD_NAV_PAD, clip: true) {
+              ui.item (row) {
+                ui.row (width: fill, height: CUI_PX(MD_NAV_ROW_HEIGHT),
+                    pad_left: MD_NOTES_INDENT * (1 + entry.level), pad_right: 8, align: center)
+                  ui.box (id: "outline-row", width: fill)
+                    ui.text(title, width: fill, nowrap: true, color: text_muted);
+                if (row.clicked) state.editor.scroll_to_heading(entry.start);
+              }
+              if (!i) pane.outline_row = ui.get_rect(ui.make_id("outline-row"));
+            }
+          }
+          cui_virtual_list_end(ui);
+        }
+      }
+    }
+  }
+}
+
+static void MdApp.draw_trash(MdApp state, Ui ui, bool disabled) {
+  MdNotes pane = state.notes;
+  ui.disabled (disabled)
+  ui.column (width: fill, pad: MD_NAV_PAD, gap: 0) {
+    if (!pane.trash.entries) ui.muted("Trash is empty.");
+    for (MdSession item = pane.trash.entries; item; item = item.next) {
+      ui.id (String.new(item.id)) {
+        cui_rect rect = ui.get_rect(ui.make_id("trash-row"));
+        bool hovered = md_hovered(ui, rect);
+        if (hovered) pane.set_hint(String.new(item.location));
+        ui.box (id: "trash-row", width: fill)
+        ui.item (row) {
+          md_sidebar_label(ui, String.new(item.name), CUI_ICON_FILE_TEXT,
+            false, hovered && !row.hovered, false, hovered ? 34 : 8);
+          pane.first_note = rect;
+          if (hovered) ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
+            if (pane.row_tool(ui, CUI_ICON_ROTATE_CCW, "Restore note", false, false)) {
+              memcpy(pane.restore_id, item.id, sizeof pane.restore_id);
+              pane.action = <restore>;
+            }
+            pane.restore_control = ui.last_rect();
+          }
+        }
+      }
+    }
+  }
+}
+
+static void MdApp.draw_sidebar_body(MdApp state, Ui ui, bool disabled) {
+  MdNotes pane = state.notes;
+  int view = pane.view;
+  bool folder = view == MD_VIEW_NOTES || pane.browsing_pin();
+  pane.modified_list = (cui_rect){0};
+  pane.section_title = (cui_rect){0};
+  pane.first_note = pane.outline_row = (cui_rect){0};
+  if (view == MD_VIEW_PIN_DOCUMENT) {
+    pane.drawn_scroll = view;
+    state.draw_outline(ui, disabled);
+    return;
+  }
+  String region = view == MD_VIEW_NOTES ? "sidebar-notes"
+    : view == MD_VIEW_MODIFIED ? "sidebar-modified"
+    : view == MD_VIEW_TRASH ? "sidebar-trash" : "sidebar-pinned-folder";
+  int scroll = view;
+  ui.column (width: fill, height: fill, gap: 0) {
+    if (folder && (view != MD_VIEW_NOTES || !pane.at_base()))
+      pane.draw_breadcrumb(ui, disabled);
+    else if (view == MD_VIEW_NOTES || view == MD_VIEW_MODIFIED) {
+      cui_theme *theme = ui.theme_get();
+      ui.row (width: fill, height: 34, pad_left: MD_NAV_TITLE_PAD, pad_right: MD_NAV_PAD, align: center)
+        ui.box (id: "section-title", width: fill)
+          ui.text(view == MD_VIEW_NOTES ? "Notes" : "Modified", font: medium, size: theme.text_sm);
+      pane.section_title = ui.get_rect(ui.make_id("section-title"));
+    }
+    bool continuing = pane.drawn_scroll == scroll;
+    bool restore = continuing && pane.restore_scroll;
+    if (restore) ui.scroll_to(region, pane.scroll[scroll]);
+    cui_rect viewport = ui.get_rect(ui.make_id(region));
+    ui.scroll (id: region, width: fill, height: fill) {
+      cui_rect content = ui.get_rect(ui.make_id("sidebar-content"));
+      if (continuing && !restore && viewport.h && content.h)
+        pane.scroll[scroll] = fmaxf(0, viewport.y - content.y);
+      ui.column (id: "sidebar-content", width: fill, gap: 0) {
+        if (folder)
+          pane.draw_body(ui, state.file.location, state.file.name, state.file.dirty(),
+            state.file.text.buffer, disabled);
+        else if (view == MD_VIEW_TRASH) state.draw_trash(ui, disabled);
+        else state.draw_modified_files(ui, disabled);
+      }
+    }
+    // CUI measures the new viewport at the end of its first frame.
+    pane.drawn_scroll = scroll;
+    pane.restore_scroll = !continuing;
+    if (pane.restore_scroll) ui.request_redraw();
+  }
+}
+
 static void MdApp.draw_notes(MdApp state, Ui ui) {
   TextField markdown = state.file.text;
   // File commands live in the sidebar, so the editor shows no File menu.
   MdFileMenu menu = {NULL, 0};
   state.options.file_menu = &menu;
   state.options.sidebar_toggle = !state.notes.open;
+  bool disabled = state.options.disabled;
+  state.options.disabled = disabled || state.session_action != 0;
   bool settings_open = state.editor.appearance_open;
+  unsigned revision = state.editor.document.revision;
   state.result = state.editor.draw(ui, "notes", markdown.buffer,
                                    markdown.capacity, state.options);
+  if (state.notes.view == MD_VIEW_PIN_DOCUMENT && revision != state.editor.document.revision)
+    ui.request_redraw();
+  if (state.restore_scroll > 0) {
+    state.editor.scroll_to(ui, state.restore_scroll);
+    state.restore_scroll = 0;
+  }
   state.options.file_menu = NULL;
+  state.options.disabled = disabled;
   if (settings_open != state.editor.appearance_open)
     md_native_action(state.editor.appearance_open ? "settings.open" : "settings.close");
   if (state.result.file_action) state.command(state.result.file_action);
@@ -685,7 +1635,7 @@ static void MdApp.draw_file_dialog(MdApp state, Ui ui) {
         }
         int flags = ui.input("file", file.path, label: "File name", autofocus: true,
           clearable: true);
-        if (flags & CUI_SUBMITTED) file.select();
+        if (flags & CUI_SUBMITTED) state.select_file();
       }
       if (file.status && *file.status) ui.text(String.new(file.status));
       ui.dialog_footer () {
@@ -696,15 +1646,21 @@ static void MdApp.draw_file_dialog(MdApp state, Ui ui) {
             state.command(<new>);
           }
         } else if (!file.busy() && ui.button(dialog == <open> ? "Open" : "Save", variant: primary))
-          file.select();
+          state.select_file();
       }
     }
   } else if (dialog == <unsaved>) {
     ui.dialog ("Unsaved changes", open, width: 480) {
       ui.text("Save this document before continuing?");
       ui.dialog_footer () {
-        if (ui.button("Cancel")) file.cancel();
-        if (ui.button("Discard")) file.discard();
+        if (ui.button("Cancel")) { state.close_note = false; file.cancel(); }
+        if (ui.button("Discard")) {
+          if (state.close_note) {
+            state.close_note = false;
+            file.cancel();
+            state.session_target(<remove>, NULL, NULL, NULL);
+          } else file.discard();
+        }
         if (ui.button("Save", variant: primary)) file.save();
       }
     }
@@ -721,12 +1677,22 @@ static void MdApp.draw_file_dialog(MdApp state, Ui ui) {
       ui.text(String.new(file.status));
       if (dialog == <conflict>) ui.text("Your document was kept. Use Save As to choose a destination.");
       ui.dialog_footer () {
-        if (ui.button("Keep editing")) file.cancel();
+        if (ui.button("Keep editing")) {
+          state.close_note = false;
+          state.save_checkpoint_failed = false;
+          file.cancel();
+        }
         if (dialog == <conflict> && ui.button("Save As")) file.choose(<save>);
+        if (state.save_checkpoint_failed && ui.button("Save without recovery checkpoint"))
+          state.save_without_checkpoint();
       }
     }
   }
-  if (!open) file.cancel();
+  if (!open) {
+    state.close_note = false;
+    state.save_checkpoint_failed = false;
+    file.cancel();
+  }
   if (!file.dialog) state.editor.restore_focus();
 }
 
@@ -740,7 +1706,10 @@ static void MdApp.draw_native_picker(MdApp state, Ui ui) {
       save: kind == <save>, start: file.directory.text(), name: file.path.text());
     if (selected) {
       Path path = Path.absolute(file.path.text());
-      file.select_location(path.dirname(), path.basename());
+      if (kind == <open> && state.sessions_enabled) {
+        file.cancel();
+        state.session_target(<open>, path.dirname(), path.basename(), NULL);
+      } else file.select_location(path.dirname(), path.basename());
     } else if (requested && !open) {
       file.cancel();
       state.editor.restore_focus();
@@ -752,11 +1721,15 @@ static void MdApp.publish_title(MdApp state) {
   Pool.open();
   defer Pool.close();
   String title = state.file.title();
-  if (state.published_title && !strcmp(state.published_title, title)) return;
+  MdSession slot = state.active_session;
+  const char *id = slot && slot.version[0] ? slot.id : "";
+  if (state.published_title && !strcmp(state.published_title, title) &&
+      !strcmp(state.published_session, id)) return;
   char *copy = strdup(title);
   if (!copy) raise %(alloc-fail (operation "MDEdit.title"));
   free(state.published_title);
   state.published_title = copy;
+  strcpy(state.published_session, id);
   state.window.set_title(title);
-  md_document_route(state.file.name);
+  md_document_route(state.file.name, *id ? id : NULL);
 }

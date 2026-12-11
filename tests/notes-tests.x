@@ -53,11 +53,11 @@ int main(void) {
   expect(!state.notes.open && state.editor.rect.x == 0, "pane is optional and starts hidden");
   state.notes.set_root(location);
   state.command(<notes>);
-  for (int i = 0; i < 10000 && !state.notes.root.loaded; i++) {
+  for (int i = 0; i < 10000 && !state.notes.library.root.loaded; i++) {
     frame(state, screen); md_document_test_pause();
   }
   for (int i = 0; i < 4; i++) frame(state, screen);
-  expect(state.notes.root.loaded && !state.notes.root.error, "notes load without opening a file dialog");
+  expect(state.notes.library.root.loaded && !state.notes.library.root.error, "notes load without opening a file dialog");
   expect(state.notes.first_note.w > 0 && state.editor.rect.x > 180 && state.editor.rect.w > 360,
     "list and editor occupy separate split panes");
   expect(state.notes.toggle_control.w > 0 && state.notes.reload_control.w > 0 &&
@@ -70,9 +70,10 @@ int main(void) {
     state.editor.undo_control.y - state.editor.undo_control.h / 2) < 1,
     "sidebar and editor tools share the same vertical center");
   cui_rect hide = state.notes.toggle_control;
+  cui_rect collections = state.notes.collections_control;
   int notes = 0, folders = 0;
   MdNoteNode directory = NULL;
-  for (MdNoteNode node = state.notes.root.children; node; node = node.next) {
+  for (MdNoteNode node = state.notes.library.root.children; node; node = node.next) {
     if (node.directory) { folders++; directory = node; }
     else { notes++; expect(strcmp(node.name, "ignored.txt") != 0, "non-Markdown files are omitted"); }
   }
@@ -108,9 +109,9 @@ int main(void) {
   float resized = state.notes.ratio;
   state.command(<notes>); frame(state, screen); frame(state, screen);
   expect(!state.notes.open && state.editor.rect.x == 0 && !state.editor.file_control.w &&
-    fabsf(state.editor.sidebar_control.x - hide.x) < 1 &&
+    fabsf(state.editor.sidebar_control.x - collections.x) < 1 && hide.x > collections.x &&
     fabsf(state.editor.sidebar_control.y - hide.y) < 1,
-    "hiding the pane leaves the Show button where the Hide button was");
+    "Hide is on the right and the editor's Show button is on the left");
   state.command(<notes>);
   for (int i = 0; i < 4; i++) frame(state, screen);
   expect(state.notes.open && state.notes.ratio == resized, "showing the pane retains its resized width");
@@ -205,22 +206,11 @@ int main(void) {
   }
   for (int i = 0; i < 3; i++) frame(state, screen);
   bool listed = false;
-  for (MdNoteNode node = state.notes.root.children; node; node = node.next)
+  for (MdNoteNode node = state.notes.library.root.children; node; node = node.next)
     if (!strcmp(node.name, "fresh.md")) listed = true;
   expect(state.file.name && !strcmp(state.file.name, "fresh.md") && !state.file.text.buffer[0] &&
     !state.file.dirty() && !state.file.dialog && listed,
     "New note creates an empty note, opens it, and lists it without a dialog");
-  state.file.text.set("Copied text\n");
-  state.command(<duplicate>);
-  for (int i = 0; i < 10000 && state.file.busy(); i++) {
-    frame(state, screen); md_document_test_pause();
-  }
-  for (int i = 0; i < 3; i++) frame(state, screen);
-  listed = false;
-  for (MdNoteNode node = state.notes.root.children; node; node = node.next)
-    if (!strcmp(node.name, "fresh copy.md")) listed = true;
-  expect(state.file.name && !strcmp(state.file.name, "fresh copy.md") && !state.file.dirty() &&
-    !state.file.dialog && listed, "Duplicate writes the current text beside the note and opens the copy");
   char *title = md_note_title("---\nid: 4\ntitle: \"Front\"\n---\n# Heading\n", 37);
   expect(title && !strcmp(title, "Front"), "a front matter title wins"); free(title);
   title = md_note_title("intro\n\n  # Closed heading ##  \n", 30);
@@ -228,28 +218,27 @@ int main(void) {
   title = md_note_title("## Section\n#hashtag\n", 20);
   expect(!title, "notes without a level-one heading have no title"); free(title);
   state.file.text.set("# Live title\n");
-  for (int i = 0; i < 10000 && md_browser() && (state.notes.title_operation || !state.notes.root.children.titled); i++) {
+  for (int i = 0; i < 10000 && md_browser() && (state.notes.library.title_operation || !state.notes.library.root.children.titled); i++) {
     frame(state, screen); md_document_test_pause();
   }
   for (int i = 0; i < 3; i++) frame(state, screen);
-  MdNoteNode first = state.notes.root.children;
+  MdNoteNode first = state.notes.library.root.children;
   while (first && first.directory) first = first.next;
   expect(first && first.titled && first.title && !strcmp(first.title, "First"),
     "the tree reads each note's title");
   MdNoteNode copy = NULL;
-  for (MdNoteNode node = state.notes.root.children; node; node = node.next)
-    if (!strcmp(node.name, "fresh copy.md")) copy = node;
+  for (MdNoteNode node = state.notes.library.root.children; node; node = node.next)
+    if (!strcmp(node.name, "fresh.md")) copy = node;
   expect(copy && MdNotes.note_title(state.notes, copy, true, state.file.text.buffer) == "Live title",
     "the open note's title follows unsaved edits");
   MdNoteNode untitled = NULL;
-  for (MdNoteNode node = state.notes.root.children; node; node = node.next)
+  for (MdNoteNode node = state.notes.library.root.children; node; node = node.next)
     if (!strcmp(node.name, "z.MD")) untitled = node;
   expect(untitled && MdNotes.note_title(state.notes, untitled, false, NULL) == "z",
     "an untitled note shows its file name without the extension");
   expect(state.notes.back_control.w > 0 && state.notes.forward_control.w > 0 &&
-    state.notes.home_control.w > 0 && state.notes.path_control.w > 0 && state.notes.new_control.w > 0 &&
-    !state.notes.can_go_back() && !state.notes.can_go_forward() && state.notes.at_home(),
-    "the sidebar shows Back, Forward, Home, the breadcrumb, and New note, all at their start");
+    state.notes.collections_control.w > 0 && !state.notes.path_control.w && state.notes.at_base(),
+    "the sidebar shows Back, Forward and the collection toggle at the base");
   if (!md_browser()) screen.write_png("builds/notes-titles.png");
   if (!md_browser() && directory) {
     // Hovering a folder row shows its + button, which names a note in that folder.
@@ -286,42 +275,42 @@ int main(void) {
     click(ui, cui_rect.of(x: row.x + row.w / 2, y: row.y, w: 1, h: row.h));
     frame(state, screen);
     expect(directory.open != was_open, "a row click opens or closes a folder");
-    String top = String.new(state.notes.root.path);
+    String top = String.new(state.notes.library.root.path);
     String inner = String.new(directory.path);
     cui_rect target = state.notes.first_icon;
     ui.input_mouse_move(target.x + target.w / 2, target.y + target.h / 2);
     frame(state, screen);
     click(ui, target);
     frame(state, screen); frame(state, screen);
-    expect(!strcmp(state.notes.root.path, inner) && state.notes.can_go_back(),
+    expect(!strcmp(state.notes.library.root.path, inner) && state.visit_at > 0,
       "an icon click shows the folder at the top of the tree");
     Array names = [], places = [];
     state.notes.breadcrumb(names, places);
     expect(names.len() > 2 && !strcmp(names[names.len() - 1], "folder") &&
       !strcmp(places[names.len() - 2], top),
       "the breadcrumb reaches above the starting folder");
-    state.notes.go_back(); frame(state, screen); frame(state, screen);
-    expect(!strcmp(state.notes.root.path, top) && state.notes.can_go_forward() && state.notes.at_home(),
+    click(ui, state.notes.back_control); frame(state, screen); frame(state, screen);
+    expect(!strcmp(state.notes.library.root.path, top) && state.visit_at + 1 < state.visit_count && state.notes.at_base(),
       "Back returns to the previous folder");
-    state.notes.go_forward(); frame(state, screen); frame(state, screen);
-    expect(!strcmp(state.notes.root.path, inner) && !state.notes.at_home(),
+    click(ui, state.notes.forward_control); frame(state, screen); frame(state, screen);
+    expect(!strcmp(state.notes.library.root.path, inner) && !state.notes.at_base(),
       "Forward returns to the folder");
     if (!md_browser()) screen.write_png("builds/notes-path.png");
-    state.notes.go_home(); frame(state, screen); frame(state, screen);
-    expect(!strcmp(state.notes.root.path, top) && state.notes.can_go_back() && !state.notes.can_go_forward(),
-      "Home shows the starting folder and records it for Back");
+    click(ui, state.notes.view_controls[MD_VIEW_NOTES]); frame(state, screen); frame(state, screen);
+    expect(!strcmp(state.notes.library.root.path, top) && state.visit_at > 0 && state.visit_at + 1 == state.visit_count,
+      "Notes shows the starting folder and records it for Back");
   }
   if (!md_browser()) {
-    String former = String.new(state.notes.root.path);
+    String former = String.new(state.notes.library.root.path);
     expect(state.notes.can_go_up(), "a folder below home can go up");
     state.notes.go_up(); frame(state, screen); frame(state, screen);
     MdNoteNode revealed = NULL;
-    for (MdNoteNode node = state.notes.root.children; node; node = node.next)
+    for (MdNoteNode node = state.notes.library.root.children; node; node = node.next)
       if (!strcmp(node.path, former)) revealed = node;
-    expect(!strcmp(state.notes.root.path, Path.dirname(former)) && revealed && revealed.open && revealed.loaded,
+    expect(!strcmp(state.notes.library.root.path, Path.dirname(former)) && revealed && revealed.open && revealed.loaded,
       "Up makes the parent the root and keeps the former root expanded");
     state.notes.reroot(former, NULL); frame(state, screen); frame(state, screen);
-    expect(!strcmp(state.notes.root.path, former), "a folder can be shown at the top of the tree");
+    expect(!strcmp(state.notes.library.root.path, former), "a folder can be shown at the top of the tree");
     const char *home = getenv("HOME");
     if (home) {
       state.notes.set_root(String.new(home)); frame(state, screen);
@@ -331,18 +320,19 @@ int main(void) {
   Path empty = Path.join(location, "empty");
   if (!md_browser()) empty.make_dirs();
   state.notes.set_root(empty);
-  for (int i = 0; i < 10000 && !state.notes.root.loaded; i++) {
+  for (int i = 0; i < 10000 && !state.notes.library.root.loaded; i++) {
     frame(state, screen); md_document_test_pause();
   }
-  frame(state, screen);
-  expect(state.notes.root.loaded && !state.notes.root.children && !state.notes.root.error &&
-    !strcmp(state.file.name, "fresh copy.md"), "empty navigation collections keep the active document usable");
+  frame(state, screen); frame(state, screen);
+  expect(state.notes.library.root.loaded && !state.notes.library.root.children && !state.notes.library.root.error &&
+    !state.notes.first_note.h && !state.notes.first_folder.h && !strcmp(state.file.name, "fresh.md"),
+    "an empty folder stays blank and keeps the active document usable");
   state.notes.set_root(md_browser() ? "" : Path.join(location, "missing-folder"));
-  for (int i = 0; i < 10000 && !state.notes.root.loaded; i++) {
+  for (int i = 0; i < 10000 && !state.notes.library.root.loaded; i++) {
     frame(state, screen); md_document_test_pause();
   }
   frame(state, screen);
-  expect(state.notes.root.error && !strcmp(state.file.name, "fresh copy.md") &&
+  expect(state.notes.library.root.error && !strcmp(state.file.name, "fresh.md") &&
     !state.file.dialog, "listing errors stay in the pane and preserve the document");
   state.options.disabled = true;
   ui.input_mouse_leave();
@@ -369,14 +359,14 @@ int main(void) {
   for (int n = 0; n < MD_EXAMPLE_FOLDER_COUNT; n++) top_folders += !strchr(md_example_folders[n], '/');
   for (int n = 0; n < MD_EXAMPLE_COUNT; n++) root_notes += !strchr(md_examples[n].name, '/');
   String listing = "";
-  for (MdNoteNode node = fresh.notes.root ? fresh.notes.root.children : NULL; node; node = node.next)
+  for (MdNoteNode node = fresh.notes.library.root ? fresh.notes.library.root.children : NULL; node; node = node.next)
     listing = listing + (node.directory ? "+" : "") + node.name + "|";
   expect(top_folders >= 3 && MD_EXAMPLE_FOLDER_COUNT > top_folders &&
     !strcmp(listing, "+Archive|+Personal|+Reference|+Work|MDEdit Guide.md|Welcome.md|scratch.md|"),
     %"the sidebar lists the example folders before the root notes: $listing");
   // Expanding nested folders loads their notes and subfolders.
   MdNoteNode work = NULL, archive = NULL;
-  for (MdNoteNode node = fresh.notes.root.children; node; node = node.next) {
+  for (MdNoteNode node = fresh.notes.library.root.children; node; node = node.next) {
     if (!strcmp(node.name, "Work")) work = node;
     if (!strcmp(node.name, "Archive")) archive = node;
   }
@@ -410,18 +400,18 @@ int main(void) {
   }
   // Up returns from a nested folder and keeps it expanded.
   fresh.notes.reroot(String.new(projects.path), NULL);
-  for (int i = 0; i < 20000 && (fresh.notes.pending_folder || !fresh.notes.root.loaded); i++) {
+  for (int i = 0; i < 20000 && (fresh.notes.library.pending_folder || !fresh.notes.library.root.loaded); i++) {
     frame(fresh, screen); md_document_test_pause();
   }
-  expect(fresh.notes.can_go_up() && !strcmp(fresh.notes.root.name, "Projects"),
+  expect(fresh.notes.can_go_up() && !strcmp(fresh.notes.library.root.name, "Projects"),
     "a nested folder can be the root and can go up");
   fresh.notes.go_up();
-  for (int i = 0; i < 20000 && (fresh.notes.pending_folder || fresh.notes.pending_reveal ||
-       fresh.notes.root.busy()); i++) {
+  for (int i = 0; i < 20000 && (fresh.notes.library.pending_folder || fresh.notes.library.pending_reveal ||
+       fresh.notes.library.root.busy()); i++) {
     frame(fresh, screen); md_document_test_pause();
   }
-  expect(!strcmp(fresh.notes.root.name, "Work") && fresh.notes.root.children &&
-    fresh.notes.root.children.open && fresh.notes.root.children.loaded,
+  expect(!strcmp(fresh.notes.library.root.name, "Work") && fresh.notes.library.root.children &&
+    fresh.notes.library.root.children.open && fresh.notes.library.root.children.loaded,
     "Up shows the parent folder with the former root expanded");
   frame(fresh, screen);
   if (!md_browser()) screen.write_png("builds/notes-folders.png");

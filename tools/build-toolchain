@@ -5,6 +5,7 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != --native-on
     echo "Usage: tools/build-toolchain NEW_INSTALL_DIRECTORY [--native-only]" >&2
     exit 2
 fi
+tool_dir=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1"
 prefix=$(cd "$1" && pwd)
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/mdedit-toolchain.XXXXXX")
@@ -12,6 +13,7 @@ echo "Building in $scratch"
 git -C "$scratch" init -q
 git -C "$scratch" fetch -q --depth=1 https://github.com/gwf/x2c.git dc79240c51daa27ecd445f3e06abdd2cde8562e6
 git -C "$scratch" checkout -q --detach FETCH_HEAD
+git -C "$scratch" apply "$tool_dir/file-store-move.patch"
 cd "$scratch"
 export X2C_CACHE_DIR="$scratch/cache"
 export EM_CACHE="$scratch/em-cache"

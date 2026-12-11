@@ -12,6 +12,8 @@ window.testModule = {
   printErr: text => { output.textContent += text + '\n'; }
 };
 try {
+  const query = new URLSearchParams(location.search);
+  if (query.has('phase')) window.testModule.arguments = [query.get('phase')];
   await create(window.testModule);
   await Promise.all(window.mdDocumentCleanup || []);
   window.mdDocumentFinished = true;

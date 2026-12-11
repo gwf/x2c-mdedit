@@ -205,8 +205,15 @@ typedef struct MdClipboard {
   bool whole_document;
 } MdClipboard;
 
+typedef struct MdHeading {
+  int start, length, level;
+} MdHeading;
+
 typedef struct MdEditor {
   MdDocument document;
+  Block outline_entries;
+  unsigned outline_revision;
+  int outline_jump;
   MdLayout layout;
   MdAppearance appearance;
   MdPresetPanel presets;
@@ -249,6 +256,7 @@ $cleanup.by(MdEditor, close);
 MdEditor MdEditor.new(void) {
   MdEditor e = xcalloc(1, sizeof *e);
   e.document = MdDocument.new();
+  e.outline_jump = -1;
   e.appearance = MD_DEFAULT_APPEARANCE;
   e.pointer.preferred_x = -1;
   e.pointer.caret_row = -1;
@@ -265,6 +273,7 @@ void MdEditor.close(MdEditor e) {
   e.ownership(false);
   clear_clipboard(e);
   e.document.close();
+  if (e.outline_entries) e.outline_entries.free();
   xfree(e.layout.positions);
   xfree(e.layout.lines);
   xfree(e.layout.frames);
@@ -326,6 +335,16 @@ MdEditorResult MdEditor.draw(MdEditor e, Ui ui, String id, char *buffer,
       ui.request_redraw();
     }
     reveal_caret(e, ui);
+    if (e.outline_jump >= 0 && e.viewport.h > 0 && e.layout.line_count) {
+      int at = e.outline_jump;
+      e.outline_jump = -1;
+      if (at <= e.document.content.length) {
+        if (e.source_view) at = e.document.source_offset(at, true);
+        float toolbar = e.has_toolbar && e.toolbar_alpha > .1f ? e.toolbar_height : 0;
+        ui.scroll_to("document-scroll", fmaxf(0, e.layout.positions[at].y - toolbar - 8));
+        ui.request_redraw();
+      }
+    }
     autoscroll_selection(e, ui);
     if (e.focus) ui.request_wakeup(0.5f);
   }
@@ -719,6 +738,36 @@ void MdEditor.scroll_to(MdEditor e, Ui ui, float y) {
   ui.id (e.id) ui.scroll_to("document-scroll", fmaxf(0, y));
   ui.request_redraw();
 }
+
+float MdEditor.checkpoint_scroll(MdEditor e) {
+  return e.viewport.h > 0 ? fmaxf(0, e.viewport.y - e.rect.y) : 0;
+}
+
+/** Returns heading spans in the formatted document. The editor owns the block. */
+Block MdEditor.outline(MdEditor e) {
+  MdDocument d = e.document;
+  if (!e.outline_entries) e.outline_entries = Block.new(sizeof(MdHeading));
+  else if (e.outline_revision == d.revision) return e.outline_entries;
+  e.outline_revision = d.revision;
+  e.outline_entries.clear();
+  for (int start = 0;;) {
+    int end = md_end(d, start);
+    MdStyle style = d.content.style[start];
+    if (MdStyle.is_heading(style)) {
+      MdHeading entry = {start, end - start, style.kind - MD_H1};
+      e.outline_entries.push(&entry);
+    }
+    if (end == d.content.length) break;
+    start = end + 1;
+  }
+  return e.outline_entries;
+}
+
+/** Queues a scroll to a heading without moving the caret or changing the document. */
+void MdEditor.scroll_to_heading(MdEditor e, int start) {
+  e.outline_jump = start;
+}
+
 static void clear_clipboard(MdEditor e) {
   e.clipboard.fragment.close();
   xfree(e.clipboard.markdown);
@@ -1395,6 +1444,11 @@ static bool dispatch_editor_command(MdEditor e, Ui ui,
 }
 
 // ---- Buffer synchronization ----
+
+void MdEditor.checkpoint_boundary(MdEditor editor, char *host, size_t capacity) {
+  editor.document.break_group();
+  MdEditor.sync_buffer(editor, host, capacity);
+}
 
 static void remember_buffer(MdEditor e, const char *markdown,
   size_t length) {

@@ -127,24 +127,27 @@ Enter a name and choose **Save style** to keep the style. **Auto** restores a th
 
 ## The sidebar
 
-The sidebar lists one folder: its subfolders first, then its notes. Show or hide it with the first toolbar button or Command-Shift-B. Drag its edge to change its width.
+The sidebar shows the selected collection. The editor's first toolbar button shows the sidebar. Command-Shift-B shows or hides it. Drag the sidebar edge to change its width.
 
 The sidebar header has these controls, from left to right:
 
-- **Hide** closes the sidebar.
-- **Back** and **Forward** step through the folders you have shown.
+- **Show or hide collections** opens or closes the collection picker.
+- **Back** and **Forward** step through folders and documents you have visited.
 - **Reload** reads the folders again after files change.
 - **Open folder** (desktop app) shows any folder on your Mac.
-- **Home** returns to the folder the sidebar started with.
+- **Hide sidebar** closes the sidebar.
 
-Below the header, a breadcrumb names the folder you are looking at and the folders above it. Click a part of it to go to that folder. The **+** at its end starts a new note in that folder. In the browser, **Notes** is the top: browser storage has no folder above it.
+**Notes** returns to the folder the sidebar started with. Its subfolders appear before its notes. Click a breadcrumb segment to show that folder at the top. Hover the breadcrumb for **+** to create a note there.
 
 Each note shows its title, which is its first level-one heading. A note without one shows its file name.
 
 - Click a folder's row to open or close it. The folder icon shows which.
 - Point at a folder's icon and it fills in. Click it to show only that folder.
 - Point at a folder and click its **+** to start a new note inside it. Type a name where the note will appear and press Return. Press Escape or click elsewhere to cancel.
-- Click a note to open it. Right-click a note to open it or to duplicate the open note.
+- An empty folder dims when you open it.
+- Click a note to open it. Hover a note or folder for its bookmark. Hover a pin and drag its handle to reorder it.
+- Select a pinned note in the collection picker for its table of contents. You can hide the picker and keep the outline open.
+- Hover a note for its Trash button. Hover an item in Trash for its Restore button.
 
 The footer at the bottom of the sidebar says what the item under the pointer does.
 

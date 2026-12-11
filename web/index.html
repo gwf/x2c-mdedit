@@ -17,6 +17,7 @@ const canvas = document.querySelector('#canvas');
 const build = '@MD_EDIT_BUILD@';
 const query = new URLSearchParams(location.search);
 const file = query.get('file');
+const session = query.get('session');
 // ?welcome opens Welcome.md on every visit, as the landing page does.
 const welcome = !file && query.has('welcome');
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -31,7 +32,8 @@ canvas.addEventListener('keydown', event => {
 }, true);
 startEditor(`./mdedit.js?v=${build}`, {
   canvas, notice, name: 'MDEdit',
-  arguments: [...(file ? ['--file', file] : []), ...(welcome ? ['--welcome'] : []),
+  arguments: [...(file ? ['--file', file] : []), ...(session ? ['--session', session] : []),
+              ...(welcome ? ['--welcome'] : []),
               ...(dark ? ['--dark'] : [])],
   locateFile(file, prefix) { return `${prefix}${file}?v=${build}`; },
   onExit(code) {

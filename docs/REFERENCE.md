@@ -37,7 +37,7 @@ MDEdit uses the shared `file_store` package for documents and x2cui's
 `AppExit` for deferred close/quit. The application commands and dialogs are
 shared between native and browser builds. 
 
-## One-file application
+## Editing notes
 
 File actions live in the sidebar, not in a File menu. The editor command bar
 starts with a Show sidebar button while the sidebar is hidden. Command-N starts
@@ -50,8 +50,9 @@ The footer shows filename and caret position on the left, status or hover help
 in the center, and line/word/character totals on the right. Standard tooltip
 bubbles are disabled for the application.
 
-- New note, Open, and Close resolve unsaved edits with Save, Discard, or Cancel.
-  Cancelling or failing Save stops the pending command.
+- New note and Open checkpoint the current session before switching. Close Note
+  offers Save, Discard, or Cancel for a dirty note. Cancelling or failing Save
+  leaves that note open.
 - Save asks for a destination for an untitled document. Save As selects a
   directory and filename on desktop, or a named browser document. Enter in
   the filename field submits the choice. Existing files require confirmation.
@@ -83,9 +84,9 @@ Native launch accepts a file path. Each invocation creates one process/window:
 ./builds/mdedit --file -notes.md
 ```
 
-The browser URL uses `?file=notes.md`. Successful Open/Save As updates that
-identity, so reload and bookmarks reopen the selected browser document.
-New removes the file query. A fresh tab can open a different document.
+The browser URL uses `?file=notes.md`. After MDEdit checkpoints an open note,
+the URL also identifies its editing session. Reload resumes that session.
+A fresh tab can open a different document.
 
 Native saves serialize cooperating package users through directory locks.
 They detect stale content before atomic replacement. Arbitrary external
@@ -95,10 +96,11 @@ storage eviction or user clearing. File permissions and metadata follow the
 shared package's macOS contract; symbolic links and multiple hard links are
 unsupported destinations.
 
-Native close and quit use AppExit before destruction. Browser application
-Close uses the same dialogs and ends the editor loop. Reload/tab close can
-request only the browser's standard unsaved-work confirmation; it cannot
-run a custom asynchronous Save dialog during teardown.
+Close Note prompts to save or discard changes to that session. On macOS,
+closing the window or quitting waits for the active checkpoint. Linux window
+close and browser reload recover through the last acknowledged checkpoint.
+The browser can request its standard unsaved-work confirmation while a
+checkpoint is pending.
 
 Current browser CUI filename fields use Ctrl-A to select all. The filename
 clear button is another option. The component itself accepts Command-A.
@@ -489,31 +491,38 @@ take priority over style warnings; neither is hidden by Modified.
 
 ## Sidebar
 
-The sidebar lists the notes folder and holds the file actions. Show it with the
-command bar's first button or Command/Ctrl-Shift-B. Hide it with the same
-button at the same position in the sidebar header. Drag the standard CUI
+Show the sidebar with the command bar's first button or Command/Ctrl-Shift-B.
+Hide it with the rightmost button in the sidebar header. Drag the
 divider to resize it. Visibility and width last while the app runs.
 
-The sidebar header and the editor command bar form one header: one height, one
-surface, and one bottom rule. When Find takes a second row, both grow together. From left to
-right, the sidebar header has Hide, Back, Forward, and Reload, then Open Folder…
-(native only) and Home. A footer matches the editor's status bar; its center
-names, in muted text, what the hovered row or control does.
+The three-bar button at the left of the sidebar toolbar shows or hides the
+collection picker above the file tree. The picker lists **Notes**,
+**Modified**, **Archived**, and **Trash**, followed by your pinned files and
+folders. Empty collections remain visible and dimmed. Selecting a collection
+changes the list below and keeps the current note on screen.
+Drag the divider below the picker to make it shorter. Scroll the picker to
+reach the rows that no longer fit. Drag the divider down to show all rows and
+let the picker grow as you add pins.
 
-Below the header, a breadcrumb names the folder at the top of the tree and each
-folder above it, and a **+** button starts a new note in the top folder.
+The toolbar shows the collection toggle, Back, Forward, Reload, and Hide
+sidebar. On native, Open Folder… appears while browsing Notes.
+The sidebar footer shows help for the hovered row or control.
 
-- **Breadcrumb**: x2cui's breadcrumb links. Native paths start at `~` inside
-  the user's home folder, else at `/`; browser notes start at **Notes**, the
-  top of the browser library, which has no parent. Click a segment to show that
-  folder at the top. When the segments do not fit, the first one stays and "…"
+**Notes** shows the base folder. Hover its row for **+** to name a note.
+When you browse another folder, hover its breadcrumb for **+** in that folder.
+Notes and Modified have a title above their contents.
+
+- **Breadcrumb**: click a segment to show that folder at the top. Native paths
+  start at `~` inside the user's home folder or at `/`. When the segments do not fit,
+  the first one stays and "…"
   stands for the hidden ones; it opens the nearest hidden folder.
-- **Back** and **Forward** step through the folders shown at the top, up to 64.
+- **Back** and **Forward** step through up to 64 visits across folders and notes,
+  including pinned documents.
 - **Reload** rereads the folders and titles after files change.
-- **Home** shows the folder the sidebar started with: `~/Documents/MDEdit`,
+- **Notes** shows the folder the sidebar started with: `~/Documents/MDEdit`,
   the folder of the file given at launch, or the browser library.
-- **Folders** list before notes. The folder icon shows whether a folder is
-  open. A click on the row opens or closes it. The icon fills in on hover; a
+- **Folders** list before notes. The folder icon shows whether a folder is open.
+  A click on the row opens or closes it. The folder icon fills in on hover; a
   click on the icon shows that folder at the top of the tree. A hovered folder
   row shows **+** for a new note in that folder.
 - **Notes** show their front matter `title:` or first level-one heading, else
@@ -525,15 +534,10 @@ folder above it, and a **+** button starts a new note in the top folder.
   empty note in that folder and opens it; Escape or a click elsewhere cancels. Names gain
   `.md` unless they end in `.md` or `.markdown`. Existing names, empty names
   after trimming, leading dots, and slashes are refused before any file I/O.
-- **Open**: click a note. Right-click a note for Open, or Duplicate on the
-  active note. Duplicate writes the current text to `name copy.md` beside it
-  and opens the copy, as Save As does.
-- The active note shows a dot while it has unsaved edits.
+- Click a note to open it.
+- A note shows a dot while it has unsaved edits, even when another note is active.
 
-Rename and Delete need `file_store` support that the installed package does
-not have yet.
-
-The app owns the sidebar. Folder rows and file leaves use CUI's tree control.
+The app owns the sidebar. Folder and file rows use CUI's selectable rows.
 The embed demo keeps its File menu.
 
 Folders load when expanded. Open Folder… selects an unrelated native root.
@@ -543,18 +547,45 @@ On native, hidden files,
 symlinks, unsupported hard links, and non-Markdown files are omitted. Both `.md`
 and `.markdown` extensions are accepted without case restrictions.
 
-Browser notes come from the existing IndexedDB library. Browser storage is
-currently flat, so its pane has no subfolders or native folder chooser. All
-saved browser notes appear, including names without a filename extension.
-An empty collection and a failed listing show messages inside the pane.
-Neither replaces the document or blocks editing.
+Browser notes come from the existing IndexedDB library, including saved notes
+with names that lack a filename extension. An open empty folder appears muted. A
+failed listing shows a message inside the pane.
 
-Single-click Open uses the existing document controller. Unsaved changes offer
-Save, Discard, or Cancel. A cancelled or failed save stops navigation. Save As
-keeps its destination separate from the selected note. Failed reads preserve
-the current file, and clicking the active note preserves its editor and Undo.
-Successful switching opens one file with fresh history; multiple unsaved
-sessions and a corpus view are not part of this change.
+**Modified** lists only
+unsaved edits in active or paused notes, including untitled drafts and notes
+outside the current folder. Save or undo back to the saved text to remove a
+file from the list. If you save or undo the last draft while viewing Modified,
+the sidebar returns to Notes and dims Modified.
+Click a note to switch when its current checkpoint is ready. The previous note
+keeps its selection and retained Undo and Redo history. Save writes only the
+active note's Markdown. A failed checkpoint or destination read keeps the current
+editor available.
+If a recovery write prevents Save, the failure dialog offers an explicit Save
+without a recovery checkpoint.
+
+Hover a file or folder and click its bookmark button. The shortcut
+appears directly in the collection picker. Selecting a pinned note opens it
+and shows its table of contents below the picker. The outline updates as you
+edit, and selecting a heading scrolls the editor to it. Hiding the picker
+keeps the outline visible. Selecting a pinned folder shows its tree below the
+picker, even if the folder is outside Notes.
+Hover a pin and drag its left-hand handle to reorder it. A filled bookmark marks a
+pinned item. Click that bookmark to unpin it.
+MDEdit saves the list across launches in the native MDEdit state directory
+or in a separate IndexedDB database on the app's origin.
+
+Hover a note and click its trash button to move it directly to **Trash**. Hover
+a note in Trash and click Restore to return it to its original folder. If another file
+occupies the original name, the trashed note stays in Trash. Restoring a
+note also makes its unsaved draft and undo history available again.
+
+**Archived** is inactive in this build.
+
+Native checkpoints live in `$XDG_STATE_HOME/mdedit/sessions/` with an absolute
+override, or `~/.local/state/mdedit/sessions/` by default. Browser checkpoints
+live in a separate IndexedDB database on the app's origin. MDEdit checkpoints
+ordinary drafts automatically. Large histories checkpoint on switch, explicit
+save, or deferred quit. These large checkpoints can take longer.
 
 Optional focused pane checks:
 

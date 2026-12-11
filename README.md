@@ -43,7 +43,7 @@ On macOS, `make native` builds `builds/MDEdit.app` and the development executabl
 
 On macOS, the build uses Apple Command Line Tools, Git, Make, Python 3, Node.js, and Emscripten with `emcc` and `emar` on PATH. The browser build also uses SDL2 through Emscripten. The first build downloads this port. The tested compiler versions are x2c 0.16.3 and Emscripten 6.0.13-git.
 
-The Makefile defaults to `~/.local/x2c`. If that installation already contains x2cui and file_store for native and Wasm plus the Wasm x2c runtime, use it directly. To build the prerequisites in a new private prefix, run:
+The Makefile defaults to `~/.local/x2c`. An existing installation needs x2cui, the Wasm x2c runtime, and native and Wasm versions of FileStore that provide `FileStore.move`. To build these prerequisites in a new private prefix, run:
 
 ```sh
 tools/build-toolchain "$PWD/builds/toolchain"
@@ -53,7 +53,7 @@ make web
 
 For a native-only Ubuntu 24.04 build, install `build-essential clang cmake git curl python3 pkg-config libgl-dev libx11-dev libglib2.0-dev`. Run `tools/build-toolchain "$PWD/builds/toolchain" --native-only`, set `X2C_HOME` to that directory, and run `make native-dist`.
 
-The setup script builds x2c, x2cui, and file_store from x2c revision `dc79240c51daa27ecd445f3e06abdd2cde8562e6`. The x2cui dependency manifest pins CUI at `532c9c23fcbc`. Use a new destination directory for each install. No sibling source checkout is required.
+The setup script builds x2c, x2cui, and FileStore from x2c revision `dc79240c51daa27ecd445f3e06abdd2cde8562e6`. It applies `tools/file-store-move.patch` before building FileStore. The x2cui dependency manifest pins CUI at `532c9c23fcbc`. Use a new destination directory for each install. No sibling source checkout is required. If you build FileStore separately, set `FILE_STORE_PACKAGES` to the package directory that contains it.
 
 ## Verify and package
 

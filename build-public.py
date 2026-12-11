@@ -23,7 +23,10 @@ if not DEFAULT_INCLUDE.exists():
     DEFAULT_INCLUDE = PACKAGE / 'deps/include'
 INCLUDE = Path(os.environ.get('CUI_INCLUDE', DEFAULT_INCLUDE)).resolve()
 BUILD = ROOT / 'builds'
-COMMON = ['app.x', 'notes-pane.x', 'document.x', 'document-platform.c', 'native-diagnostics.c', 'style-config.x', 'style-storage.c']
+FILE_STORE_PACKAGES = Path(os.environ.get('FILE_STORE_PACKAGES', PACKAGES)).resolve()
+FILE_STORE = FILE_STORE_PACKAGES / 'file_store'
+COMMON = ['app.x', 'notes-pane.x', 'document.x', 'sessions.x', 'session-storage.c',
+          'document-platform.c', 'native-diagnostics.c', 'style-config.x', 'style-storage.c']
 MAIN = ['main.x', *COMMON, 'tests/tests.x', 'tests/model-tests.x', 'tests/source-model-tests.x',
         'tests/source-view-tests.x']
 TESTS = ['dispatch-tests', 'focus-tests', 'transition-tests', 'document-tests']
@@ -105,7 +108,8 @@ def generated():
 
 
 def compile_flags(include):
-    return ['--package-dir', PACKAGES, '--package-dir', LOCAL_PACKAGES,
+    store = ['--package-dir', FILE_STORE_PACKAGES] if FILE_STORE_PACKAGES != PACKAGES else []
+    return [*store, '--package-dir', PACKAGES, '--package-dir', LOCAL_PACKAGES,
             '-I', include, '--c-include-dir', include,
             '--x-include-dir', ROOT, '-I', ROOT, '--c-include-dir', ROOT,
             '--x-include-dir', TESTS_DIR, '-I', TESTS_DIR, '--c-include-dir', TESTS_DIR,
@@ -160,12 +164,11 @@ def native_receipt():
     snapshot_hashes = {str(path.relative_to(snapshot)): sha256(path.read_bytes()).hexdigest()
                        for path in snapshot.rglob('*') if path.is_file()}
     packages = {}
-    for name in ('x2cui', 'file_store'):
-        directory = PACKAGES / name
+    for directory in (PACKAGE, FILE_STORE):
         for pattern in ('BUNDLE.json', 'src/*.x', 'native/lib/*.a', 'builds/*.a'):
             for path in directory.glob(pattern):
                 if path.is_file():
-                    packages[str(path.relative_to(PACKAGES))] = sha256(path.read_bytes()).hexdigest()
+                    packages[str(path.relative_to(directory.parent))] = sha256(path.read_bytes()).hexdigest()
     receipt = {
         'revision': output(['git', 'rev-parse', 'HEAD']),
         'dirty': output(['git', 'status', '--porcelain']),
@@ -192,9 +195,13 @@ def web(name, units, browser=False):
          '--meta-cc', 'cc', '-Os', *compile_flags(prefix / 'include'),
          '--build-dir', directory / (name + '-obj'), '--output', host_archive, *units],
         directory / (name + '-compile.log'))
+    store_libs = [FILE_STORE / 'wasm/lib/libfile_store.a',
+                  FILE_STORE / 'wasm/lib/libfile_store_support.a']
+    if not store_libs[0].exists():
+        store_libs = [FILE_STORE / 'builds/web/libfile_store.a',
+                      FILE_STORE / 'builds/web/libfile_store_support.a']
     link = [wrapper, '-Os', host_archive, EDITOR_PACKAGE / 'builds/web/libmd_edit.a',
-            archive, PACKAGES / 'file_store/wasm/lib/libfile_store.a',
-            PACKAGES / 'file_store/wasm/lib/libfile_store_support.a', '-Wl,--whole-archive', runtime,
+            archive, *store_libs, '-Wl,--whole-archive', runtime,
             '-Wl,--no-whole-archive', prefix / 'lib/libcui.a',
             '-sALLOW_MEMORY_GROWTH=1', '-sEXIT_RUNTIME=1', '-sINITIAL_MEMORY=64MB',
             '-sMAXIMUM_MEMORY=1GB', '-sSTACK_SIZE=8MB', '-sJSPI',
@@ -215,7 +222,7 @@ def web(name, units, browser=False):
         assets += (directory / (name + '.wasm')).read_bytes()
         assets += (EDITOR_PACKAGE / 'web/md-host.js').read_bytes()
         build_id = sha256(assets).hexdigest()[:16]
-        if name in {'document-tests', 'notes-tests'}:
+        if name in {'document-tests', 'notes-tests', 'session-storage-tests', 'session-app-tests'}:
             html = (ROOT / 'web/document-tests.html').read_text()
             (directory / (name + '.html')).write_text(html.replace('document-tests.js', name + '.js'))
         else:
@@ -234,6 +241,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['build', 'tests', 'web', 'web-tests',
                                          'undo-tests', 'web-undo-tests',
+                                         'checkpoint-tests', 'web-checkpoint-tests',
+                                         'session-storage-tests', 'web-session-storage-tests',
+                                         'session-app-tests', 'web-session-app-tests',
                                          'notes-tests', 'web-notes-tests'])
     args = parser.parse_args()
     check_x2c()
@@ -246,10 +256,28 @@ def main():
     if args.action == 'build':
         native('mdedit', [*MAIN, NATIVE_WINDOW_TESTS])
         native_receipt()
-    elif args.action == 'undo-tests':
-        native('undo-tests', ['tests/undo-tests.x'])
-    elif args.action == 'web-undo-tests':
-        web('undo-tests', ['tests/undo-tests.x'])
+    elif args.action in {'undo-tests', 'web-undo-tests',
+                         'checkpoint-tests', 'web-checkpoint-tests'}:
+        name = args.action.removeprefix('web-')
+        units = [f'tests/{name}.x']
+        build = web if target == 'web' else native
+        build(name, units)
+    elif args.action in {'session-storage-tests', 'web-session-storage-tests'}:
+        name = 'session-storage-tests'
+        units = [f'tests/{name}.x', 'tests/session-storage-platform.c',
+                 'tests/document-test-platform.c']
+        if target == 'web':
+            web(name, units, browser=True)
+        else:
+            native(name, units)
+    elif args.action in {'session-app-tests', 'web-session-app-tests'}:
+        name = 'session-app-tests'
+        units = [f'tests/{name}.x', *COMMON, 'tests/document-test-platform.c',
+                 'tests/session-storage-platform.c']
+        if target == 'web':
+            web(name, units, browser=True)
+        else:
+            native(name, units)
     elif args.action == 'notes-tests':
         native('notes-tests', ['tests/notes-tests.x', *COMMON, 'tests/document-test-platform.c'])
     elif args.action == 'web-notes-tests':

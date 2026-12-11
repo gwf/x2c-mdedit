@@ -12,15 +12,15 @@ class MdFile struct {
   FileStore store, candidate;
   FileVersion version, overwrite;
   FileOp operation, listing;
-  char *location, *name, *snapshot, *submitted, *status;
+  char *location, *name, *snapshot, *submitted, *status, *resume_version;
   char *candidate_location, *candidate_name;
   char *note_location, *note_name;
-  bool saving_as, replaced, select_on_open;
+  bool saving_as, replaced, select_on_open, protect_save, replace_on_save;
   // An open or create the app started itself (a sidebar note, a launch file)
   // shows no Open or Save dialog while it reads or writes; errors still show.
   bool staged;
   Symbol status_kind;
-  unsigned status_revision;
+  unsigned status_revision, save_revision;
 } *;
 
 protocol Cleanup(MdFile);
@@ -54,13 +54,14 @@ void MdFile.close(MdFile file) {
   md_field_free(file.path);
   free(file.location); free(file.name); free(file.snapshot);
   free(file.submitted); free(file.status);
+  free(file.resume_version);
   free(file.candidate_location); free(file.candidate_name);
   free(file.note_location); free(file.note_name);
   xfree(file);
 }
 
 bool MdFile.dirty(MdFile file) => strcmp(file.text.buffer, file.snapshot) != 0;
-bool MdFile.busy(MdFile file) => file.operation != NULL;
+bool MdFile.busy(MdFile file) => file.operation != NULL || file.phase == <intent>;
 
 void MdFile.remember(MdFile file) { md_set(&file.snapshot, file.text.buffer); }
 
@@ -89,7 +90,7 @@ void MdFile.command(MdFile file, Symbol command) {
 }
 
 void MdFile.cancel(MdFile file) {
-  if (file.busy() && file.phase == <write>) return;
+  if (file.busy() && (file.phase == <write> || file.phase == <intent>)) return;
   file.operation = file.operation.close();
   file.phase = 0;
   file.select_on_open = false;
@@ -145,13 +146,15 @@ void MdFile.confirm_replace(MdFile file) {
 
 void MdFile.save(MdFile file) {
   if (file.busy()) return;
+  if (file.resume_version) {
+    file.message(<error>, "The saved file changed. Your draft was kept.");
+    file.dialog = <conflict>;
+    return;
+  }
   if (!file.store) { file.choose(<save>); return; }
   md_set(&file.submitted, file.text.buffer);
   file.saving_as = false;
-  file.phase = <write>;
-  file.operation = file.store.replace(String.new(file.name), file.version,
-    file.submitted, strlen(file.submitted));
-  file.dialog = 0;
+  file.ready_to_save(true);
 }
 
 /** Polls completion on the application thread; never spins or yields itself. */
@@ -221,14 +224,6 @@ void MdFile.create_note(MdFile file, String location, String name) {
   file.command(<create>);
 }
 
-/** Writes the current text to a new name beside the current file and adopts it. */
-void MdFile.duplicate(MdFile file, String name) {
-  if (file.busy() || file.dialog || !file.location) return;
-  file.message(0, NULL);
-  file.dialog = <save>;
-  file.select_location(String.new(file.location), name);
-}
-
 String MdFile.title(MdFile file) =>
   %"$(file.name ? String.new(file.name) : "Untitled")$(file.dirty() ? " *" : "") - MDEdit";
 
@@ -276,12 +271,26 @@ static void MdFile.resume(MdFile file) {
 
 static void MdFile.write(MdFile file, bool replace) {
   file.saving_as = true;
-  file.phase = <write>;
-  file.operation = replace
-    ? file.candidate.replace(String.new(file.candidate_name), file.overwrite,
-        file.submitted, strlen(file.submitted))
-    : file.candidate.create(String.new(file.candidate_name), file.submitted, strlen(file.submitted));
+  file.ready_to_save(replace);
+}
+
+static void MdFile.ready_to_save(MdFile file, bool replace) {
+  file.replace_on_save = replace;
   file.dialog = 0;
+  if (file.protect_save) file.phase = <intent>;
+  else file.submit_save();
+}
+
+void MdFile.submit_save(MdFile file) {
+  file.phase = <write>;
+  if (!file.saving_as)
+    file.operation = file.store.replace(String.new(file.name), file.version,
+      file.submitted, strlen(file.submitted));
+  else if (file.replace_on_save)
+    file.operation = file.candidate.replace(String.new(file.candidate_name), file.overwrite,
+      file.submitted, strlen(file.submitted));
+  else file.operation = file.candidate.create(String.new(file.candidate_name), file.submitted,
+    strlen(file.submitted));
 }
 
 static void MdFile.loaded(MdFile file, const FileResult *result) {
@@ -330,6 +339,8 @@ static void MdFile.written(MdFile file, const FileResult *result) {
   free(file.snapshot);
   file.snapshot = file.submitted;
   file.submitted = NULL;
+  free(file.resume_version); file.resume_version = NULL;
+  file.save_revision++;
   file.dialog = 0;
   file.overwrite = file.overwrite.close();
   if (file.backend == <browser>) file.message(<notice>, "Saved in this browser.");

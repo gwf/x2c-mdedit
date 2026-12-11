@@ -5,6 +5,7 @@ module {
   "document.x",
   "markdown.x",
   "editor.x",
+  "checkpoint.x",
   "find.x",
   "style-panel.x",
   "formatted-view.x",

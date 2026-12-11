@@ -1,4 +1,3 @@
-import "x2cui" with AppExit, AppExitSupport;
 #include "app.x"
 #include "tests.x"
 #include "model-tests.x"
@@ -17,6 +16,11 @@ int main(int argc, char **argv) {
   bool welcome = argc > 1 && !strcmp(argv[argc - 1], "--welcome") &&
     !(argc == 3 && !strcmp(argv[1], "--file"));
   if (welcome) argc--;
+  const char *session = NULL;
+  if (md_browser() && argc >= 3 && !strcmp(argv[argc - 2], "--session")) {
+    session = argv[argc - 1];
+    argc -= 2;
+  }
   const char *option = argc == 2 ? argv[1] : "";
   if (!strcmp(option, "--check"))
     return md_model_check() || md_source_model_check() ||
@@ -37,7 +41,6 @@ int main(int argc, char **argv) {
   if (shot)
     return screenshot(state, argv[2]);
 
-  if (filename) state.file.open_initial(String.new(filename));
   // An empty library starts with the example notes. Without a file, the
   // native app keeps its notes in ~/Documents/MDEdit.
   String folder = md_browser() || filename ? NULL : md_notes_folder(getenv("HOME"));
@@ -46,6 +49,7 @@ int main(int argc, char **argv) {
     state.seed_examples(md_examples, MD_EXAMPLE_COUNT, md_example_folders,
       MD_EXAMPLE_FOLDER_COUNT, !filename);
   state.open_welcome = welcome && !filename;
+  state.start_sessions(filename, session);
   state.load_styles();
   cui_vec2 minimum = md_window_minimum();
   App app = auto App.open(title: "MDEdit", width: 1040, height: 820,
@@ -53,18 +57,12 @@ int main(int argc, char **argv) {
     theme: dark ? CUI_THEME_DARK : CUI_THEME_LIGHT, follow_system_theme: !dark);
   app.set_title_visible(false);
   state.window = app;
-  // x2cui handles deferred close and quit on macOS and in browsers. Other
-  // native hosts close the window directly, without an unsaved-changes prompt.
-  AppExitSupport exit_support = app.exit_support();
-  auto AppExit exit = exit_support.window_close || exit_support.unsaved_notification
-    ? AppExit.new(app) : NULL;
-  state.exit = exit;
+  state.refresh_exit();
+  defer { state.detach_exit(); state.window = NULL; }
   MdInput input = auto MdInput.new(app.ui());
   input.needs_reconcile = md_reconcile;
   input.after_frame = md_sync_owner;
-  while (app.frame()) input.draw(draw, route, state);
-  state.exit = NULL;
-  state.window = NULL;
+  while (state.frame()) input.draw(draw, route, state);
   return 0;
 }
 

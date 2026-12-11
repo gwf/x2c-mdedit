@@ -57,6 +57,46 @@ async function run() {
     await landing.keyboard.type('x');
     await frame.waitForFunction(() => document.title === 'Welcome.md * - MDEdit', null, {timeout:10000});
 
+    // Wait for the edited generation, then reload the actual embedded app.
+    const checkpointed = await frame.evaluate(async () => {
+      const readDirty = session => new Promise(resolve => {
+        const open = indexedDB.open('MDEdit.sessions.v1', 1);
+        open.onerror = () => resolve(false);
+        open.onsuccess = () => {
+          const database = open.result;
+          const read = database.transaction('sessions').objectStore('sessions').get(session);
+          read.onerror = () => { database.close(); resolve(false); };
+          read.onsuccess = () => {
+            const dirty = read.result && new Uint8Array(read.result.metadata)[0] === 1;
+            database.close();
+            resolve(!!dirty);
+          };
+        };
+      });
+      const deadline = performance.now() + 10000;
+      while (performance.now() < deadline) {
+        const session = new URL(location.href).searchParams.get('session');
+        if (session && await readDirty(session)) return true;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return false;
+    });
+    assert(checkpointed, 'the edited checkpoint committed');
+    const resumeUrl = await frame.evaluate(() => location.href);
+    await Promise.all([
+      landing.waitForEvent('framenavigated', {predicate: candidate => candidate === frame}),
+      frame.evaluate(() => setTimeout(() => location.reload(), 0)),
+    ]);
+    try {
+      await frame.waitForFunction(() => document.title === 'Welcome.md * - MDEdit', null, {timeout:10000});
+    } catch (error) {
+      throw new Error(`Reload from ${resumeUrl} ended at ${frame.url()} with title ${await frame.title()}`, {cause:error});
+    }
+    await frame.locator('#canvas').click({position:{x:box.width * 0.6, y:box.height * 0.5}});
+    const primary = await frame.evaluate(() => navigator.platform.includes('Mac') ? 'Meta' : 'Control');
+    await landing.keyboard.press(primary + '+z');
+    await frame.waitForFunction(() => document.title === 'Welcome.md - MDEdit', null, {timeout:10000});
+
     // A later visit opens Welcome.md again, although the library already has notes.
     const again = await ctx.newPage();
     again.on('pageerror', e => errors.push(e.message));
