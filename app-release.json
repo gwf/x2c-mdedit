@@ -2,7 +2,7 @@
   "id": "org.flake.mdedit",
   "slug": "mdedit",
   "name": "MDEdit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "homepage": "https://flake.org/apps/mdedit/",
   "description": "Markdown editor that formats as you type\nEdit plain Markdown files with formatting shown in place.",
   "linux": {
