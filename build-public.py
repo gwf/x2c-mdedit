@@ -15,6 +15,8 @@ INSTALL = Path(os.environ.get('X2C_HOME', Path.home() / '.local/x2c'))
 X2C = Path(os.environ.get('X2C', INSTALL / 'bin/x2c'))
 PACKAGES = Path(os.environ.get('PACKAGE_DIR', INSTALL / 'packages')).resolve()
 PACKAGE = PACKAGES / 'x2cui'
+UPDATE_PACKAGE = PACKAGES / 'app_update'
+UPDATE_INCLUDE = UPDATE_PACKAGE / 'include'
 LOCAL_PACKAGES = ROOT / 'packages'
 TESTS_DIR = ROOT / 'tests'
 EDITOR_PACKAGE = LOCAL_PACKAGES / 'md_edit'
@@ -117,7 +119,8 @@ def compile_flags(include):
 
 
 def native(name, units):
-    run([X2C, 'build', '-g', '-O2', *compile_flags(INCLUDE), '--build-dir', BUILD / (name + '-obj'),
+    run([X2C, 'build', '-g', '-O2', *compile_flags(INCLUDE), '--x-include-dir', UPDATE_INCLUDE,
+         '--build-dir', BUILD / (name + '-obj'),
          '--output', BUILD / name, *units], BUILD / (name + '-build.log'))
 
 
@@ -164,7 +167,7 @@ def native_receipt():
     snapshot_hashes = {str(path.relative_to(snapshot)): sha256(path.read_bytes()).hexdigest()
                        for path in snapshot.rglob('*') if path.is_file()}
     packages = {}
-    for directory in (PACKAGE, FILE_STORE):
+    for directory in (PACKAGE, FILE_STORE, UPDATE_PACKAGE):
         for pattern in ('BUNDLE.json', 'src/*.x', 'native/lib/*.a', 'builds/*.a'):
             for path in directory.glob(pattern):
                 if path.is_file():
@@ -260,7 +263,7 @@ def main():
     run(['make', '-C', EDITOR_PACKAGE, target, f'X2C={X2C}', f'PACKAGE_DIR={PACKAGES}',
          f'CUI_INCLUDE={INCLUDE}'], BUILD / f'md-edit-{target}.log')
     if args.action == 'build':
-        native('mdedit', [*MAIN, NATIVE_WINDOW_TESTS])
+        native('mdedit', [*MAIN, 'native-window.x', NATIVE_WINDOW_TESTS, UPDATE_INCLUDE / 'app-update-dialog.x'])
         native_receipt()
     elif args.action in {'undo-tests', 'web-undo-tests',
                          'checkpoint-tests', 'web-checkpoint-tests'}:

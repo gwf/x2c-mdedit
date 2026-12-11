@@ -1,4 +1,3 @@
-import "x2cui" with AppMenu;
 #include "app-identity.h"
 #include "app.x"
 #include "tests.x"
@@ -8,6 +7,7 @@ import "x2cui" with AppMenu;
 #include "sample-text.h"
 #include "examples-text.h"
 int md_native_check(MdApp state);
+void md_run_window(MdApp state, App app);
 
 int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "--version")) {
@@ -62,29 +62,8 @@ int main(int argc, char **argv) {
     min_width: (int)minimum.x, min_height: (int)minimum.y,
     theme: dark ? CUI_THEME_DARK : CUI_THEME_LIGHT, follow_system_theme: !dark);
   app.set_title_visible(false);
-  state.window = app;
-  auto AppMenu menu = AppMenu.open(app, String.new(APP_NAME), String.new(APP_VERSION), true);
-  // Control-A is the editor's start-of-line binding. Its standard Edit
-  // commands use Super; built-in fields retain their platform bindings.
-  menu.custom_modifier(CUI_MOD_SUPER);
-  state.menu = menu;
-  state.refresh_exit();
-  defer { state.menu = NULL; state.detach_exit(); state.window = NULL; }
-  MdInput input = auto MdInput.new(app.ui());
-  input.needs_reconcile = md_reconcile;
-  input.after_frame = md_sync_owner;
-  while (state.frame()) input.draw(draw, route, state);
+  md_run_window(state, app);
   return 0;
-}
-
-static bool route(Ui ui, void *user, const cui_input_event *event) {
-  MdApp state = user;
-  return state.event(ui, event);
-}
-
-static void draw(Ui ui, void *user) {
-  MdApp state = user;
-  state.draw(ui);
 }
 
 static int screenshot(MdApp state, const char *path) {

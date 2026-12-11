@@ -2,7 +2,8 @@
   "id": "org.flake.mdedit",
   "slug": "mdedit",
   "name": "MDEdit",
-  "version": "0.2.2",
+  "version": "0.2.3",
+  "commit": "$Format:%H$",
   "homepage": "https://flake.org/apps/mdedit/",
   "description": "Markdown editor that formats as you type\nEdit plain Markdown files with formatting shown in place.",
   "linux": {
@@ -12,6 +13,8 @@
       "TextEditor"
     ],
     "dependencies": [
+      "curl",
+      "pkexec",
       "libc6 (>= 2.39)",
       "libglib2.0-0t64",
       "libx11-6",

@@ -51,6 +51,7 @@ class MdApp struct {
   MdFile file;
   App window;
   AppMenu menu;
+  struct AppUpdateDialog *updates; // Borrowed while running a native window.
   AppExit exit;
   uint64_t exit_id;
   char *published_title;
@@ -140,6 +141,21 @@ void MdApp.refresh_exit(MdApp state) {
   }
   if (!state.exit && (support.window_close || support.unsaved_notification))
     state.exit = AppExit.new(state.window);
+}
+
+void MdApp.run(MdApp state, App app, AppMenu menu, void (*draw)(Ui, void *),
+               bool (*route)(Ui, void *, const cui_input_event *)) {
+  // Control-A is the editor's start-of-line binding. Built-in fields keep
+  // their platform shortcuts and the editor's Edit commands use Super.
+  menu.custom_modifier(CUI_MOD_SUPER);
+  state.window = app;
+  state.menu = menu;
+  state.refresh_exit();
+  defer { state.menu = NULL; state.detach_exit(); state.window = NULL; }
+  MdInput input = auto MdInput.new(app.ui());
+  input.needs_reconcile = md_reconcile;
+  input.after_frame = md_sync_owner;
+  while (state.frame()) input.draw(draw, route, state);
 }
 
 bool MdApp.frame(MdApp state) {

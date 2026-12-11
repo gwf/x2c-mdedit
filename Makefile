@@ -36,9 +36,10 @@ run: native
 
 notices: $(X2C_HOME)/packages/x2cui/BUNDLE.json
 	rm -rf "$(NOTICES)"
-	mkdir -p "$(NOTICES)/x2c" "$(NOTICES)/x2cui" "$(NOTICES)/file_store" "$(NOTICES)/fonts"
+	mkdir -p "$(NOTICES)/x2c" "$(NOTICES)/x2cui" "$(NOTICES)/file_store" "$(NOTICES)/app_update" "$(NOTICES)/fonts"
 	cp -p "$(X2C_HOME)/licenses/"* "$(NOTICES)/x2c/"
 	cp -p "$(X2C_HOME)/packages/x2cui/LICENSES/"* "$(NOTICES)/x2cui/"
+	cp -p "$(X2C_HOME)/packages/app_update/LICENSE" "$(NOTICES)/app_update/"
 	cp -p "$(X2C_HOME)/packages/file_store/LICENSE" "$(NOTICES)/file_store/"
 	for dir in packages/md_edit/fonts/*/; do family=$$(basename "$$dir"); \
 	  cp -p "$$dir/OFL.txt" "$(NOTICES)/fonts/$$family-OFL.txt"; done
