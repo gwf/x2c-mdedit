@@ -20,10 +20,11 @@ TRANSLATE = mkdir -p builds && "$(X2C)" translate --out-dir builds $(PACKAGES) -
 
 .PHONY: build web translate dist
 .NOTPARALLEL:
+# Building the archive from x2c source records x2cui as a link dependency.
 build: translate builds/style-font-data.inc
 	"$(X2C)" build --kind static-library -g -O2 --build-dir builds/native \
-	  $(X2CUI_HEADERS) $(STYLE_HEADERS) --c-include-dir "$(CUI_INCLUDE)" \
-	  --output builds/libmd_edit.a $(GENERATED) src/style-fonts.c
+	  $(PACKAGES) -I src -I "$(CUI_INCLUDE)" $(STYLE_HEADERS) \
+	  --output builds/libmd_edit.a $(SOURCES) src/style-fonts.c
 	printf '%s\n' --c-include-dir '{package}/builds' > builds/md_edit.native.rsp
 
 web: builds/style-fonts.h builds/style-font-data.inc $(BROWSER_GLUE)
