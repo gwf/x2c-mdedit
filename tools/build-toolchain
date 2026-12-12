@@ -42,4 +42,4 @@ if [ "$#" -eq 1 ]; then
 fi
 cd /
 rm -rf "$scratch"
-echo "Installed mdedit toolchain in $prefix"
+echo "Installed MDEdit toolchain in $prefix"

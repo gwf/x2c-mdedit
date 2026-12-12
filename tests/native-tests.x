@@ -6,7 +6,7 @@ import "md_edit" with MdDocument;
 // Native-window testing requires the public C app/window and screenshot APIs;
 // the installed package has no corresponding App methods.
 int md_native_check(MdApp state) {
-  App app = auto App.open(title: "mdedit native verification",
+  App app = auto App.open(title: "MDEdit native verification",
     width: 1040, height: 820, hidden: true, continuous: true);
   auto AppMenu menu = AppMenu.open(app, "MDEdit", "test", true);
   menu.custom_modifier(CUI_MOD_SUPER);
