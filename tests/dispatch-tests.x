@@ -1,5 +1,5 @@
 #include "app.x"
-import "md_edit" with MdCommand, MdDocument, MdLine, MdLinkRequest, MD_BOLD, MD_BULLET,
+import "md_edit" with MdCommand, MdDocument, MdLine, MdPosition, MdLinkRequest, MD_BOLD, MD_BULLET,
   MD_DONE, MD_FRAMED, MD_H1, MD_H2, MD_ITALIC, MD_ORDERED, MD_PARAGRAPH, MD_TASK;
 
 typedef struct Fixture {
@@ -16,6 +16,7 @@ typedef struct DispatchChecks {
 int main(void) {
   DispatchChecks checks = {0};
   review_case(checks);
+  review_pointer_case(checks);
   coedit_case(checks);
   review_lifecycle(checks);
   block_menu_case(checks);
@@ -1887,6 +1888,44 @@ static void review_case(DispatchChecks &checks) {
   key(fixture, CUI_KEY_ESCAPE, 0);
   frame(fixture);
   checks.expect("review-escape", !e.review.open && e.focus);
+}
+
+static void review_pointer_case(DispatchChecks &checks) {
+  Fixture fixture = make_fixture("Please recieve the the report.");
+  defer close_fixture(fixture);
+  MdEditor e = fixture.app.editor;
+  fixture.app.proof.due = 0;
+  frame(fixture);
+  MdPosition typo = e.layout.positions[e.review_mark(1).visible];
+  MdPosition repeat = e.layout.positions[e.review_mark(2).visible];
+  float y = e.rect.y + typo.y + typo.h/2;
+  float x = e.rect.x + typo.x;
+  fixture.ui.input_mouse_move(x + 2, y);
+  fixture.ui.input_mouse_button(CUI_MOUSE_LEFT, true);
+  fixture.ui.input_mouse_move(x + 30, y);
+  fixture.ui.input_mouse_button(CUI_MOUSE_LEFT, false);
+  frame(fixture);
+  checks.expect("review-drag-selects", !e.review.open && e.document.cursor != e.document.anchor);
+  click(fixture, (cui_rect){x + 14, y, 1, 1});
+  frame(fixture); frame(fixture); frame(fixture);
+  cui_rect panel = e.review.panel;
+  checks.expect("review-click-word", e.review.open && e.review.current == 1 &&
+    panel.x <= x && panel.x + 20 > x && panel.y > y && panel.y < y + 30);
+  click(fixture, (cui_rect){e.rect.x + repeat.x + 5, y, 1, 1});
+  frame(fixture); frame(fixture); frame(fixture);
+  checks.expect("review-switch-word", e.review.open && e.review.current == 2 &&
+    e.review.panel.x > panel.x);
+  panel = e.review.panel;
+  unsigned revision = e.document.revision;
+  click(fixture, (cui_rect){panel.x + 24, panel.y + panel.h - 21, 1, 1});
+  frame(fixture); frame(fixture);
+  checks.expect("review-ignore-button", !e.review.open && e.review_count() == 1 &&
+    e.document.revision == revision && e.review_mark(1).kind == <spelling>);
+  click(fixture, (cui_rect){x + 14, y, 1, 1});
+  frame(fixture); frame(fixture);
+  fixture.ui.input_text("x");
+  frame(fixture);
+  checks.expect("review-resume-edit", !e.review.open && strstr(fixture.app.file.text.buffer, "x"));
 }
 
 static void coedit_case(DispatchChecks &checks) {

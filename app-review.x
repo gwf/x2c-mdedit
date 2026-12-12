@@ -262,7 +262,7 @@ MdReviewMenu MdProof.menu(MdProof &p, MdEditor e) {
     const char *text = d.source.text + mark.start;
     int length = mark.end - mark.start;
     bool repeat = mark.kind == <repeat>;
-    menu.title = String.format("%s  ·  %.*s", repeat ? "Repeated word" : "Spelling", length, text);
+    menu.title = repeat ? "Repeated word" : "Spelling";
     if (p.notice && p.refused == menu.item) menu.detail = p.notice;
     else if (repeat) offer(menu, d, mark.start - 1, mark.end, "Remove duplicate", "");
     else {
@@ -277,8 +277,9 @@ MdReviewMenu MdProof.menu(MdProof &p, MdEditor e) {
       }
       if (!p.suggestions) menu.detail = "No close match";
     }
-    menu.choices[menu.count++] = (MdReviewChoice){"Ignore once", <dismiss>};
-    if (!repeat) menu.choices[menu.count++] = (MdReviewChoice){"Ignore in this note", <ignore>};
+    menu.choices[menu.count++] = (MdReviewChoice){"Ignore once", <dismiss>, .icon = CUI_ICON_EYE_OFF};
+    if (!repeat) menu.choices[menu.count++] = (MdReviewChoice){
+      "Ignore in this note", <ignore>, .icon = CUI_ICON_FILE_TEXT};
   } else menu.title = p.at < p.limit && !(p.settings.spelling_off && p.settings.repeat_off)
     ? "Checking…" : "No suggestions";
   MdSpelling *s = &p.settings;
@@ -292,15 +293,17 @@ MdReviewMenu MdProof.menu(MdProof &p, MdEditor e) {
   } else {
     MdWord word = personal_at_caret(p.settings, d);
     if (*word.text) menu.choices[menu.count++] = (MdReviewChoice){
-      String.format("Forget %s", word.text), <forget>};
+      String.format("Forget %s", word.text), <forget>, .icon = mark.kind ? CUI_ICON_MINUS : NULL};
     else if (mark.kind == <spelling> && (!s.personal || s.personal.length < MD_PERSONAL_LIMIT))
-      menu.choices[menu.count++] = (MdReviewChoice){"Add to dictionary", <learn>};
+      menu.choices[menu.count++] = (MdReviewChoice){"Add to dictionary", <learn>, .icon = CUI_ICON_PLUS_CIRCLE};
   }
   if (!md_english_available()) menu.detail = "English dictionary unavailable";
   else menu.choices[menu.count++] = (MdReviewChoice){
-    p.settings.spelling_off ? "Check English spelling" : "Turn spelling off", <spell>};
+    p.settings.spelling_off ? "Check English spelling" : "Turn spelling off", <spell>,
+    .icon = mark.kind ? CUI_ICON_TYPE : NULL, .toggle = true, .selected = !s.spelling_off};
   menu.choices[menu.count++] = (MdReviewChoice){
-    p.settings.repeat_off ? "Check repeated words" : "Turn repetition check off", <repeats>};
+    p.settings.repeat_off ? "Check repeated words" : "Turn repetition check off", <repeats>,
+    .icon = mark.kind ? CUI_ICON_REPEAT : NULL, .toggle = true, .selected = !s.repeat_off};
   return menu;
 }
 

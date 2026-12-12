@@ -63,8 +63,8 @@ the shared `Ui.dispatch_input` boundary.
 
 ## Review
 
-- With review enabled, click the squiggle or press F7 to inspect a mark. F7 and Shift-F7 cycle through the marks in source order, including overlapping marks.
-- Inspection reveals the passage and preserves the selection. Changing views keeps the same marks until the document changes.
+- Click a marked word or its squiggle to open the review menu beside the word. F7 and Shift-F7 cycle through the marks in source order, including overlapping marks.
+- F7 reveals the passage and preserves the selection. A click places the caret. Dragging selects text without opening the menu. Changing views keeps the same marks until the document changes.
 - Choose an alternative or press Enter to apply the first correction. An observation without a correction cannot change text. Escape returns focus to the editor.
 - The editor applies an accepted correction before dispatching the next input event. Undo restores the original source and selections.
 - Checking, inspecting, and ignoring a word do not change the note or its Undo history. Find retains its shortcuts while open.

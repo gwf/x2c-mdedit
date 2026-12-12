@@ -126,6 +126,8 @@ static void open_review(MdEditor e, int direction) {
     if (direction < 0 && (i == count || mark_start(e, e.review_mark(i + 1)) >= at)) i--;
     e.review.current = 1 + (i + count) % count;
   }
+  e.review.hovered = 0;
+  e.review.anchor_at = -1;
   e.review.open = e.review.reveal = true;
 }
 
@@ -139,7 +141,6 @@ module bool review_key(MdEditor e, Ui ui, const cui_input_event *event) {
   if (!e.review.open || event.mods) return false;
   if (event.key == CUI_KEY_ESCAPE) {
     e.review.open = false;
-    e.restore_focus();
   } else if (event.key == CUI_KEY_ENTER && e.review.current) e.review.accept = true;
   else return false;
   ui.request_redraw();
@@ -147,6 +148,8 @@ module bool review_key(MdEditor e, Ui ui, const cui_input_event *event) {
 }
 
 module bool review_hit(MdEditor e, cui_vec2 mouse) {
+  MdDocument d = e.document;
+  if (e.source_view ? d.source.anchor != d.source.cursor : d.anchor != d.cursor) return false;
   int count = e.review_count();
   if (!count || e.layout.revision != e.document.revision || !e.layout.line_count ||
       !point_in_rect(mouse, e.viewport)) return false;
@@ -159,9 +162,8 @@ module bool review_hit(MdEditor e, cui_vec2 mouse) {
     if (end <= row.start) continue;
     cui_rect box = range_rect(e, e.rect, row, height, start < row.start ? row.start : start,
                               end > row.end ? row.end : end);
-    box.y += box.h - 4;
-    box.h = 5;
     if (point_in_rect(mouse, box)) {
+      e.review.anchor_at = start < row.start ? row.start : start;
       e.review.current = i + 1;
       e.review.open = true;
       return true;
@@ -176,60 +178,108 @@ module int review_target(MdEditor e) {
     mark_start(e, e.review_mark(item)) : -1;
 }
 
-module void draw_review_tool(MdEditor e, Ui ui, const MdReviewMenu *menu,
-                             MdReviewChoice *choice) {
+// CUI places a popover relative to the preceding component. Give the clicked
+// line fragment its own anchor in the editor stack, independent of the toolbar.
+static void review_anchor(MdEditor e, Ui ui) {
+  MdReviewMark mark = e.review_mark(e.review.current);
+  int at = e.source_view ? e.document.source.cursor : e.document.cursor;
+  if (mark.kind) {
+    at = e.review.anchor_at;
+    if (at < mark_start(e, mark) || at >= mark_end(e, mark)) at = mark_start(e, mark);
+  }
+  MdPosition pos = e.layout.positions[at];
+  float x = fmaxf(0, e.rect.x + pos.x - e.viewport.x - 12);
+  float y = fmaxf(0, e.rect.y + pos.y - e.viewport.y);
+  ui.box (width: fill, height: fill, pad_left: x, pad_top: y) {
+    ui.canvas("review-anchor", CUI_PX(1), CUI_PX(pos.h), NULL, NULL, 0);
+  }
+}
+
+static void review_header(MdEditor e, Ui ui, const MdReviewMenu *menu) {
   MdReview *r = &e.review;
   int count = e.review_count();
-  if (md_tool(ui, CUI_ICON_MESSAGE_SQUARE, "Review suggestions (F7)", r.open, e.disabled)) {
-    if (r.open) r.open = false;
-    else open_review(e, 1);
-    ui.request_redraw();
-  }
-  r.tool = ui.last_rect();
-  if (r.open && !r.presented) ui.popover_open("review-menu");
-  if (!r.open && r.presented) ui.popover_close("review-menu");
-  bool visible = false;
-  ui.popover ("review-menu", placement: bottom_end, width: 240, pad: 8, gap: 2) {
-    visible = true;
-    ui.row (width: fill, align: center, gap: 2) {
-      String position = count ? String.format("%d of %d", r.current, count) : "Review";
-      ui.text(position, width: fill, color: text_secondary);
-      if (md_tool(ui, CUI_ICON_CHEVRON_UP, "Previous suggestion", false, count < 2))
+  bool hint = r.hovered > 0 && r.hovered <= menu.count && r.hovered <= 8;
+  String title = hint ? menu.choices[r.hovered-1].label : menu.title;
+  ui.row (width: fill, align: center, pad_left: 10, gap: 1) {
+    ui.text(title, width: fill, font: medium, color: text_secondary,
+            size: ui.theme_get().text_sm, nowrap: true);
+    if (count > 1 && !hint) {
+      if (md_tool(ui, CUI_ICON_CHEVRON_UP, "Previous suggestion", false, false))
         open_review(e, -1);
-      if (md_tool(ui, CUI_ICON_CHEVRON_DOWN, "Next suggestion", false, count < 2))
+      if (md_tool(ui, CUI_ICON_CHEVRON_DOWN, "Next suggestion", false, false))
         open_review(e, 1);
-      if (md_tool(ui, CUI_ICON_X, "Close review", false, false)) r.open = false;
     }
-    if (!menu.title || menu.item != r.current) ui.request_redraw();
-    else {
-      ui.text(menu.title, width: fill, font: medium, nowrap: true);
-      if (menu.detail) ui.text(menu.detail, width: fill, color: text_secondary, size: ui.theme_get().text_sm);
+    if (md_tool(ui, CUI_ICON_X, "Close review", false, false)) r.open = false;
+  }
+}
+
+static void review_choices(MdEditor e, Ui ui, const MdReviewMenu *menu, MdReviewChoice *choice) {
+  MdReview *r = &e.review;
+  bool icons = false;
+  int hovered = 0;
+  if (menu.detail) ui.box (width: fill, pad_left: 10, pad_right: 10, pad_bottom: 6) {
+    ui.text(menu.detail, width: fill, color: text_secondary, size: ui.theme_get().text_sm);
+  }
+  for (int i = 0; i < menu.count && i < 8; i++) {
+    const MdReviewChoice *option = &menu.choices[i];
+    if (option.icon) { icons = true; continue; }
+    bool apply = option.action == <apply>;
+    if (i && !apply && menu.choices[i-1].action == <apply>) ui.separator();
+    cui_push_id_int(ui, i);
+    bool pressed = ui.menu_item(option.label, shortcut: !i && apply ? "Enter" : NULL,
+      font: !i && apply ? CUI_FONT_MEDIUM : CUI_FONT_BODY, disabled: apply && e.read_only);
+    if (!i) r.first_choice = ui.get_rect(ui.make_id(option.label));
+    cui_pop_id(ui);
+    if (pressed || (!i && r.accept && apply && !e.read_only)) *choice = *option;
+  }
+  if (icons) {
+    ui.separator();
+    ui.row (width: fill, align: center, pad_top: 3, pad_left: 3, pad_right: 3, gap: 4) {
       for (int i = 0; i < menu.count && i < 8; i++) {
         const MdReviewChoice *option = &menu.choices[i];
-        bool apply = option.action == <apply>;
-        if (i && !apply && menu.choices[i-1].action == <apply>) ui.separator();
-        cui_push_id_int(ui, i);
-        bool pressed = ui.button(option.label, width: fill, variant: ghost, size: sm,
-          disabled: e.disabled || (apply && e.read_only));
-        if (!i) r.first_choice = ui.last_rect();
-        cui_pop_id(ui);
-        if (pressed || (!i && r.accept && apply && !e.read_only)) {
-          *choice = *option;
-          r.open = false;
+        if (!option.icon) continue;
+        if (option.toggle && i && !menu.choices[i-1].toggle) {
+          ui.spacer();
+          ui.box (width: 1, height: 16, bg: border) { }
+          ui.spacer();
         }
+        cui_push_id_int(ui, i);
+        if (md_tool(ui, option.icon, option.label, option.selected, false)) *choice = *option;
+        if (ui.last_hovered()) hovered = i + 1;
+        cui_pop_id(ui);
       }
     }
   }
-  r.accept = false;
-  if (!r.open && visible) {
+  if (r.hovered != hovered) {
+    r.hovered = hovered;
+    ui.request_redraw();
+  }
+}
+
+module void draw_review(MdEditor e, Ui ui, const MdReviewMenu *menu, MdReviewChoice *choice) {
+  MdReview *r = &e.review;
+  if (!r.open || !menu) {
     ui.popover_close("review-menu");
-    visible = false;
+  } else {
+    review_anchor(e, ui);
+    if (!r.presented) ui.popover_open("review-menu");
+    ui.popover ("review-menu", placement: bottom_start, width: 220, pad: 6, gap: 2) {
+      if (menu.title && menu.item == r.current) {
+        review_header(e, ui, menu);
+        if (menu.item == r.current) review_choices(e, ui, menu, choice);
+        else ui.request_redraw();
+      }
+    }
+    r.panel = ui.get_rect(ui.make_id("review-menu"));
+    r.open = r.open && !choice.action && cui_popover_is_open(ui, "review-menu");
+    if (!r.open) ui.popover_close("review-menu");
   }
-  if (!visible && r.presented) {
-    r.open = false;
-    e.restore_focus();
+  if (!r.open) {
+    r.hovered = 0;
+    if (!e.disabled) e.restore_focus();
   }
-  r.presented = visible;
+  r.accept = false;
+  r.presented = r.open;
 }
 
 // A caller can tokenize in the visible text without learning Markdown syntax.

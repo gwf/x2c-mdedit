@@ -30,7 +30,7 @@ The native app keeps its notes in `~/Documents/MDEdit` and creates the folder if
 
 ## Review as you write
 
-In a build from this source, click a squiggle or press **F7** to inspect a possible spelling error or repeated word. Choose a correction or press **Escape** to leave the text alone. Each correction takes one Undo. The same controls work in Source view.
+In a build from this source, click a marked word or press **F7** to inspect a possible spelling error or repeated word. Choose a correction or press **Escape** to leave the text alone. Each correction takes one Undo. The same controls work in Source view.
 
 The checks run locally. The app includes an [English word list](spelling/NOTICE) and saves personal words in its preferences. See the [Review guide](examples/MDEdit%20Guide.md#review) for shortcuts and settings.
 

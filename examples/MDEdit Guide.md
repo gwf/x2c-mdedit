@@ -92,12 +92,14 @@ Undo history has no fixed step limit. It keeps up to 128 MiB of changes and disc
 
 Pause after typing. A red squiggle marks a possible English spelling error. A second kind of squiggle marks repeated words such as “the the”.
 
-Click the squiggle or press F7 to inspect a suggestion. The active passage has a light tint. Use F7 and Shift-F7 to move between suggestions. Choose a correction or press Enter for the first one. Escape closes the menu. Command-Z undoes a correction.
+Click a marked word or its squiggle. A menu opens beside the word. Click a correction or press Enter for the first one. Escape closes the menu. Command-Z undoes a correction.
+
+Use F7 and Shift-F7 to move between marked words. Hover over a button at the bottom of the menu to see its name.
 
 - **Ignore once** hides this occurrence until the next edit.
 - **Ignore in this note** skips the word until you switch notes or reopen the note.
-- **Add to dictionary** remembers the word across notes. To remove it, place the caret inside the word and open Review. Choose **Forget**.
-- Use the Review menu to switch English spelling and repeated-word checks on or off separately.
+- **Add to dictionary** remembers the word across notes. To remove it, place the caret inside the word and press F7. Choose **Forget**.
+- The last two buttons switch spelling and repetition checks on or off. Press F7 to turn checks back on if there are no marks.
 
 Both checks run locally in Source and formatted views. Spelling covers common US and British English words. The checker skips code, link destinations, web addresses, and many technical terms. Names and uncommon words can still get a squiggle.
 

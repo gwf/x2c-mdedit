@@ -111,7 +111,7 @@ concurrency limitation remains separate from document safe saves.
 
 ## Review and spelling
 
-[Review](../examples/MDEdit%20Guide.md#review) checks visible prose in both editor views. English spelling uses a bundled list of US and British words. The app also detects adjacent identical words separated by a space. It marks up to 512 findings after a pause in typing. A click on a squiggle or F7 opens the review menu.
+[Review](../examples/MDEdit%20Guide.md#review) checks visible prose in both editor views. English spelling uses a bundled list of US and British words. The app also detects adjacent identical words separated by a space. It marks up to 512 findings after a pause in typing. Click a marked word or press F7 to open the review menu beside the word.
 
 The spelling check skips contractions, non-ASCII words, and many identifiers. Alternatives cover a single letter change, insertion, deletion, or transposition. A spelling mark can have no close match. If the editor cannot preserve formatting, edit the passage manually.
 

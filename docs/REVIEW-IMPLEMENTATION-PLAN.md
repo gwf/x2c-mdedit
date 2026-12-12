@@ -421,7 +421,7 @@ That result establishes the component boundary before committing to either exter
 
 ## Implementation record · 12 December 2026
 
-The current build includes literal corrections, marks in both views, repeated-word removal, offline English spelling, and the first co-editor hooks. The [Review menu](../examples/MDEdit%20Guide.md#review) uses squiggles, a tint on the active passage, and one toolbar control. Review richer interface choices before expanding beyond that design.
+The current build includes literal corrections, marks in both views, repeated-word removal, offline English spelling, and the first co-editor hooks. The [Review menu](../examples/MDEdit%20Guide.md#review) opens beside the marked word. It lists corrections above a row of icon buttons.
 
 - The [component](../packages/md_edit/README.md#marking-passages-for-review) stores source and visible byte ranges for the current revision. It accepts delayed marks and orders them by source position. F7 and Shift-F7 reach coincident findings individually. The editor checks an approved correction before committing one history entry.
 - The [app](../app-review.x) waits 250 ms after an edit. It scans about 4 KiB per pass, starting near the viewport when a paragraph boundary is available within 4 KiB. It wraps to earlier text once. The first 512 local marks limit memory and drawing work. A fresh scan can flag a word again after a change to settings. The cache holds 128 positive lookups from the immutable dictionary.
