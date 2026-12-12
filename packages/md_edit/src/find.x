@@ -226,17 +226,13 @@ module void draw_find_controls(MdEditor e, Ui ui, bool close_button) {
 module void paint_find_matches(MdEditor e, Ui ui, cui_rect area, MdLine row, float height) {
   MdFindBar *bar = &e.find_bar;
   if (!bar->open || !bar->matches.length || row.start >= row.end) return;
-  const char *text = find_bytes(e);
   const int *starts = bar->matches.bytes;
   int first = find_lower_bound(bar->matches, row.start - bar->length + 1);
   cui_color accent = md_content_color(e, ui, CUI_COLOR_ACCENT);
   for (int i = first; i < bar->matches.length && starts[i] < row.end; i++) {
     int start = starts[i] > row.start ? starts[i] : row.start;
     int end = starts[i] + bar->length < row.end ? starts[i] + bar->length : row.end;
-    float left = e.layout.positions[start].x;
-    MdPosition last = e.layout.positions[md_prev(text, end)];
-    cui_rect mark = {area.x + left, area.y + row.y + (row.h - height) / 2 - 1,
-      last.x + last.w - left, height + 2};
+    cui_rect mark = range_rect(e, area, row, height, start, end);
     ui.draw_rect(mark, (cui_corners){2, 2, 2, 2},
                  cui_alpha(accent, i == bar->current ? 0.48f : 0.23f));
   }

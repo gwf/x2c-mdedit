@@ -61,6 +61,14 @@ the shared `Ui.dispatch_input` boundary.
   horizontal coordinate. It must land on an existing row and reveal the caret.
 - Repeated navigation events must not be lost when several arrive in one frame.
 
+## Review
+
+- With review enabled, click the squiggle or press F7 to inspect a mark. F7 and Shift-F7 cycle through the marks in source order, including overlapping marks.
+- Inspection reveals the passage and preserves the selection. Changing views keeps the same marks until the document changes.
+- Choose an alternative or press Enter to apply the first correction. An observation without a correction cannot change text. Escape returns focus to the editor.
+- The editor applies an accepted correction before dispatching the next input event. Undo restores the original source and selections.
+- Checking, inspecting, and ignoring a word do not change the note or its Undo history. Find retains its shortcuts while open.
+
 ## Editing and formatting
 
 - Typing replaces the selection in one edit. Text outside the selection keeps

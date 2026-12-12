@@ -15,6 +15,9 @@ typedef struct DispatchChecks {
 } DispatchChecks;
 int main(void) {
   DispatchChecks checks = {0};
+  review_case(checks);
+  coedit_case(checks);
+  review_lifecycle(checks);
   block_menu_case(checks);
   component_options(checks);
   incremental_find_case(checks);
@@ -1833,4 +1836,168 @@ static void saved_state_case(DispatchChecks &checks) {
     !fixture.app.file.text.buffer[0] && !fixture.app.file.dirty() &&
     !fixture.app.editor.document.history.at);
   close_fixture(fixture);
+}
+
+static void review_case(DispatchChecks &checks) {
+  Fixture fixture = make_fixture("Read the the **guide** and recieve [teh](https://exampel.org) answer by Friday.\n\n"
+    "`speling` https://speling.com sólo café don’t TEST x2c\n\n```\nspeling\n```");
+  defer close_fixture(fixture);
+  MdEditor e = fixture.app.editor;
+  e.select(0, 0);
+  fixture.app.proof.due = 0;
+  frame(fixture);
+  checks.expect("review-only-prose", e.review_count() == 3 && e.review_mark(1).kind == <repeat> &&
+    e.review_mark(2).kind == <spelling> && e.review_mark(3).kind == <spelling>);
+  key(fixture, CUI_KEY_F7, 0);
+  frame(fixture); frame(fixture);
+  checks.expect("review-open-without-selection-change",
+    e.review.current == 1 && e.review.open && e.review.presented && !e.document.cursor);
+  key(fixture, CUI_KEY_F7, 0);
+  frame(fixture); frame(fixture);
+  if (!md_browser()) {
+    fixture.screen.begin();
+    fixture.app.draw(fixture.ui);
+    fixture.screen.end();
+    fixture.screen.write_png("builds/review.png");
+  }
+  checks.expect("review-ranked-choices", e.review.current == 2 && fixture.app.proof.suggestions &&
+    !strcmp(fixture.app.proof.alternatives[0].text, "receive"));
+  key(fixture, CUI_KEY_F7, CUI_MOD_SHIFT);
+  key(fixture, CUI_KEY_ENTER, 0);
+  frame(fixture);
+  checks.expect("review-accept", !strncmp(fixture.app.file.text.buffer, "Read the **guide**", 18)
+    && !e.review_count() && !e.review.open);
+  key(fixture, CUI_KEY_Z, CUI_MOD_PRIMARY);
+  frame(fixture);
+  checks.expect("review-undo", !strncmp(fixture.app.file.text.buffer, "Read the the ", 13));
+  e.set_source_view(true);
+  fixture.app.proof.due = 0;
+  frame(fixture); frame(fixture);
+  MdReviewMark typo = e.review_mark(3);
+  float x = e.layout.positions[typo.start].x;
+  MdLine row = e.layout.lines[0];
+  click(fixture, (cui_rect){e.rect.x + x + 2, e.rect.y + row.y + row.h/2 + 6, 1, 1});
+  frame(fixture); frame(fixture); frame(fixture);
+  checks.expect("review-source-click", e.review.open && e.review.current == 3 &&
+    !strcmp(fixture.app.proof.alternatives[0].text, "the"));
+  click(fixture, e.review.first_choice);
+  frame(fixture);
+  checks.expect("review-correct-link-label", strstr(fixture.app.file.text.buffer, "[the](https://exampel.org)") != NULL);
+  key(fixture, CUI_KEY_F7, 0);
+  key(fixture, CUI_KEY_ESCAPE, 0);
+  frame(fixture);
+  checks.expect("review-escape", !e.review.open && e.focus);
+}
+
+static void coedit_case(DispatchChecks &checks) {
+  Pool.open();
+  defer Pool.close();
+  Fixture fixture = make_fixture("Ship [this](private) soon. More soon.");
+  defer close_fixture(fixture);
+  MdEditor e = fixture.app.editor;
+  MdDocument d = e.document;
+  MdCoedit *c = &fixture.app.proof.coedit;
+  checks.expect("coedit-idle", !c.status);
+  e.select(0, 15);
+  String payload = fixture.app.proof.coedit.request(e, "What is missing?");
+  Map expected = {"request": 1, "passage": "p1", "text": "Ship this soon.", "instruction": "What is missing?"};
+  checks.expect("coedit-exact-request", payload && !strcmp(payload, ((Var)expected).json()));
+  unsigned first = c.id;
+  fixture.app.proof.coedit.request(e, "Review again");
+  checks.expect("coedit-superseded", !fixture.app.proof.coedit.answer(d, first, "p1", "soon", "When?", NULL, NULL));
+  checks.expect("coedit-question", fixture.app.proof.coedit.answer(d, c.id, "p1", "soon", "When?", NULL, NULL));
+  frame(fixture);
+  key(fixture, CUI_KEY_F7, 0);
+  key(fixture, CUI_KEY_ENTER, 0);
+  frame(fixture);
+  checks.expect("coedit-question-only", e.review.open && !d.history.at && e.review_mark(1).kind == <coedit>);
+  key(fixture, CUI_KEY_ESCAPE, 0);
+  frame(fixture);
+  fixture.app.proof.coedit.request(e, "Friday is confirmed");
+  e.select(21, 25);
+  checks.expect("coedit-alternatives", fixture.app.proof.coedit.answer(d, c.id, "p1", "soon",
+    "Give a date.", "on Friday", "this Friday"));
+  fixture.ui.set_theme(CUI_THEME_DARK);
+  fixture.ui.set_viewport(470, 520, 1);
+  frame(fixture); frame(fixture);
+  key(fixture, CUI_KEY_F7, 0);
+  frame(fixture); frame(fixture);
+  checks.expect("review-narrow", e.review.open && e.settings_control.x + e.settings_control.w <= 470 &&
+    e.review.first_choice.x >= 0 && e.review.first_choice.x + e.review.first_choice.w <= 470);
+  if (!md_browser()) {
+    fixture.screen.begin();
+    fixture.app.draw(fixture.ui);
+    fixture.screen.end();
+    fixture.screen.write_png("builds/coedit.png");
+  }
+  key(fixture, CUI_KEY_ENTER, 0);
+  frame(fixture);
+  checks.expect("coedit-original-target", c.status == <accepted> &&
+    !strcmp(fixture.app.file.text.buffer, "Ship [this](private) on Friday. More soon."));
+  key(fixture, CUI_KEY_Z, CUI_MOD_PRIMARY);
+  frame(fixture);
+  checks.expect("coedit-undo", !strcmp(fixture.app.file.text.buffer, "Ship [this](private) soon. More soon."));
+  e.select(0, d.content.length);
+  fixture.app.proof.coedit.request(e, "Review dates");
+  checks.expect("coedit-ambiguous", fixture.app.proof.coedit.answer(d, c.id, "p1", "soon",
+    "Give a date.", "on Friday", NULL) && c.ambiguous && !*c.alternatives[0]);
+  fixture.app.proof.coedit.cancel();
+  fixture.app.proof.coedit.request(e, "Review dates");
+  fixture.app.proof.coedit.cancel();
+  checks.expect("coedit-cancel", !fixture.app.proof.coedit.answer(d, c.id, "p1", "Ship", "Why?", NULL, NULL));
+  fixture.app.proof.coedit.request(e, "Review dates");
+  fixture.ui.input_text("Now");
+  frame(fixture);
+  checks.expect("coedit-stale", !fixture.app.proof.coedit.answer(d, c.id, "p1", "Ship", "Why?", NULL, NULL)
+    && c.status == <stale>);
+  e.select(0, d.content.length);
+  fixture.app.proof.coedit.request(e, "Review");
+  unsigned last = c.id;
+  fixture.app.file.replaced = true;
+  frame(fixture);
+  checks.expect("coedit-replaced", !c.status && !*c.excerpt &&
+    !fixture.app.proof.coedit.answer(fixture.app.editor.document, last, "p1", "Now", "Why?", NULL, NULL));
+}
+
+static void review_lifecycle(DispatchChecks &checks) {
+  Fixture fixture = make_fixture("teh guide");
+  defer close_fixture(fixture);
+  MdEditor e = fixture.app.editor;
+  e.select(3, 3);
+  key(fixture, CUI_KEY_F7, 0);
+  key(fixture, CUI_KEY_ENTER, 0);
+  fixture.ui.input_text("!");
+  frame(fixture);
+  // Typing in formatted view escapes the exclamation mark in Markdown.
+  checks.expect("review-before-queued-typing", !strcmp(fixture.app.file.text.buffer, "the\\! guide\n"));
+  fixture.app.file.remember();
+  e.select(0, 0);
+  fixture.ui.input_text("misspeling ");
+  frame(fixture);
+  key(fixture, CUI_KEY_F7, 0);
+  key(fixture, CUI_KEY_ENTER, 0);
+  key(fixture, CUI_KEY_Z, CUI_MOD_PRIMARY);
+  frame(fixture);
+  checks.expect("review-before-queued-undo", !strcmp(fixture.app.file.text.buffer, "misspeling the\\! guide\n"));
+  fixture.app.proof.due = 0;
+  frame(fixture);
+  unsigned revision = e.document.revision;
+  fixture.app.proof.finish(e, fixture.ui, (MdEditorResult){.review_action = <dismiss>, .review_id = 1});
+  frame(fixture);
+  checks.expect("review-dismiss-preserves-text", !e.review_count() && e.document.revision == revision);
+  e.select(0, 0);
+  fixture.ui.input_text("misspeling ");
+  frame(fixture);
+  fixture.app.proof.due = 0;
+  frame(fixture);
+  fixture.app.proof.finish(e, fixture.ui, (MdEditorResult){.review_action = <ignore>, .review_id = 1});
+  frame(fixture);
+  fixture.app.proof.due = 0;
+  frame(fixture);
+  checks.expect("review-ignore-keeps-repetition", e.review_count() == 1 && e.review_mark(1).kind == <repeat>);
+  fixture.app.file.replaced = true;
+  frame(fixture); frame(fixture);
+  fixture.app.proof.due = 0;
+  frame(fixture);
+  checks.expect("review-note-scope", fixture.app.editor.review_count() == 2);
 }

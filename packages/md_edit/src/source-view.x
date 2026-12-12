@@ -109,7 +109,7 @@ void MdEditor.source_paint(MdEditor e, Ui ui, cui_rect area) {
     MdLine line = e.layout.lines[row];
     float top = area.y + line.y;
     if (top + line.h < e.viewport.y || top > viewport_bottom) continue;
-    if ((e.focus || e.link_dialog.open) && hi > lo) {
+    if ((e.focus || e.review.open || e.link_dialog.open) && hi > lo) {
       int start = line.start > lo ? line.start : lo;
       int end = line.end < hi ? line.end : hi;
       bool newline = line.end < d.source.length &&
@@ -130,6 +130,7 @@ void MdEditor.source_paint(MdEditor e, Ui ui, cui_rect area) {
       }
     }
     paint_find_matches(e, ui, area, line, 14);
+    paint_review(e, ui, area, line, 14);
     float text_y = top + (line.h - metrics.line_height) / 2;
     for (int at = line.start; at < line.end;) {
       int next = md_next(d.source.text, d.source.length, at);

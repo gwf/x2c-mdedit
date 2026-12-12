@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Build mdedit using a shared x2cui package; never patch or install CUI."""
 import argparse
+import gzip
+from functools import lru_cache
 from hashlib import sha256
 import json
 import os
@@ -28,11 +30,12 @@ INCLUDE = Path(os.environ.get('CUI_INCLUDE', DEFAULT_INCLUDE)).resolve()
 BUILD = ROOT / 'builds'
 FILE_STORE_PACKAGES = Path(os.environ.get('FILE_STORE_PACKAGES', PACKAGES)).resolve()
 FILE_STORE = FILE_STORE_PACKAGES / 'file_store'
-COMMON = ['app.x', 'notes-pane.x', 'document.x', 'sessions.x', 'session-storage.c',
+COMMON = ['app.x', 'app-review.x', 'coedit.x', 'spelling/preferences.x', 'spelling/english.c',
+          'notes-pane.x', 'document.x', 'sessions.x', 'session-storage.c',
           'document-platform.c', 'native-diagnostics.c', 'style-config.x', 'style-storage.c']
 MAIN = ['main.x', *COMMON, 'tests/tests.x', 'tests/model-tests.x', 'tests/source-model-tests.x',
         'tests/source-view-tests.x']
-TESTS = ['dispatch-tests', 'focus-tests', 'transition-tests', 'document-tests']
+TESTS = ['dispatch-tests', 'focus-tests', 'transition-tests', 'document-tests', 'review-tests']
 MINIMUM_X2C = (0, 16, 3)
 # The native window checks drive Cocoa directly.
 NATIVE_WINDOW_TESTS = ('tests/native-tests.x' if sys.platform == 'darwin'
@@ -73,9 +76,31 @@ def check_x2c():
         sys.exit(f'build-public.py: {X2C} is x2c {found.group(0)}. {hint}')
 
 
+@lru_cache(maxsize=1)
+def english_data(directory):
+    data = ROOT / 'spelling/english.gz'
+    output = directory / 'english-data.inc'
+    if not data.exists():
+        output.write_text('static const char words[] = "";\nstatic const unsigned offsets[] = {0};\n')
+        return
+    offset = 0
+    offsets = []
+    lines = ['static const char words[] =']
+    with gzip.open(data, 'rt', encoding='ascii') as source:
+        for i, line in enumerate(source):
+            level, word = line.split()
+            if i % 16 == 0:
+                offsets.append(str(offset))
+            lines.append(f'"\\{int(level):03o}{word}\\0"')
+            offset += len(word) + 2
+    lines.append(';\nstatic const unsigned offsets[] = {' + ','.join(offsets) + '};')
+    output.write_text('\n'.join(lines) + '\n')
+
+
 def generated():
     directory = BUILD / 'generated'
     directory.mkdir(parents=True, exist_ok=True)
+    english_data(directory)
     data = (TESTS_DIR / 'sample.md').read_bytes()
     # Adjacent escaped byte literals are valid C and independent of locale.
     lines = ['static const char md_sample_text[] =']
@@ -146,7 +171,7 @@ def native_receipt():
                               if name not in {'builds', '.git', 'node_modules', '__pycache__'}]
             for name in files:
                 path = Path(current) / name
-                if path.suffix in {'.x', '.c', '.h', '.py', '.json', '.mk'} or name == 'Makefile':
+                if path.suffix in {'.x', '.c', '.h', '.py', '.json', '.mk'} or name in {'Makefile', 'english.gz'}:
                     sources[str(path.relative_to(ROOT))] = sha256(path.read_bytes()).hexdigest()
     snapshot = BUILD / 'native-source'
     if snapshot.exists():
@@ -236,6 +261,8 @@ def web(name, units, browser=False):
 
 
 def test_units(name):
+    if name == 'review-tests':
+        return ['tests/review-tests.x']
     if name == 'document-tests':
         return ['tests/document-tests.x', 'document.x', 'tests/document-test-platform.c']
     return ['tests/' + name + '.x', *COMMON]

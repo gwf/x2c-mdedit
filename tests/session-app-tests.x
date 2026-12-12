@@ -688,6 +688,49 @@ static void restore_note(MdApp app, Offscreen screen, String folder, FileStore s
   expect(!app.file.dirty() && !strcmp(app.file.text.buffer, "saved\n"), "the restored draft retains its undo checkpoint");
 }
 
+static void finish_preferences(MdSpelling &s) {
+  for (int i = 0; i < 4000 && s.op; i++) {
+    s.poll();
+    if (s.op) md_document_test_pause();
+  }
+  expect(!s.op && !s.pending, "spelling preferences settled");
+}
+
+static void spelling_preferences(FileStore store, bool preparing) {
+  MdSpelling a = {0}, b = {0};
+  defer a.close();
+  defer b.close();
+  a.read(store);
+  finish_preferences(a);
+  if (preparing) {
+    b.read(store);
+    finish_preferences(b);
+    a.change(<learn>, (MdWord){"graylingville"});
+    finish_preferences(a);
+    b.change(<learn>, (MdWord){"quilltown"});
+    finish_preferences(b);
+    expect(md_word_in(b.personal, "graylingville") && md_word_in(b.personal, "quilltown"),
+      "concurrent personal dictionary additions survive");
+    b.change(<spell>, (MdWord){0});
+    finish_preferences(b);
+  } else {
+    expect(a.spelling_off && md_word_in(a.personal, "graylingville") &&
+      md_word_in(a.personal, "quilltown"), "reopen personal dictionary and spelling toggle");
+    a.change(<forget>, (MdWord){"quilltown"});
+    finish_preferences(a);
+    b.read(store);
+    finish_preferences(b);
+    expect(md_word_in(b.personal, "graylingville") && !md_word_in(b.personal, "quilltown"),
+      "remove one personal word");
+    auto FileOp bad = store.replace("spelling.json", b.version, "{}", 2);
+    complete(bad);
+    b.read(store);
+    finish_preferences(b);
+    expect(b.unreadable && md_word_in(b.personal, "graylingville"),
+      "bad preferences preserve last working dictionary");
+  }
+}
+
 int main(int argc, char **argv) {
   Pool.open();
   defer Pool.close();
@@ -735,6 +778,7 @@ int main(int argc, char **argv) {
   else if (phase == "trash") trash_note(app, screen, folder, store);
   else if (phase == "restore-trash") restore_note(app, screen, folder, store);
   else return 2;
+  if (phase == "prepare" || phase == "recover") spelling_preferences(store, phase == "prepare");
   printf("Session app: %d checks, %d failures\n", checks, failures);
   md_document_test_finish(failures != 0);
   return failures != 0;

@@ -81,6 +81,33 @@ typedef struct MdFileMenu {
   int count; // An empty menu hides the tool. NULL options use the Clear menu.
 } MdFileMenu;
 
+// The host supplies source ranges. Keep both projections so
+// switching views or reflowing text never requires running a checker again.
+typedef struct MdReviewMark {
+  int start, end, visible, finish, max_end, max_finish;
+  Symbol kind;
+} MdReviewMark;
+
+typedef struct MdReviewChoice {
+  String label;
+  Symbol action;
+  MdReviewEdit edit; // Only for <apply>. Borrowed during draw.
+} MdReviewChoice;
+
+typedef struct MdReviewMenu {
+  String title, detail;
+  int item, count;
+  MdReviewChoice choices[8];
+} MdReviewMenu;
+
+typedef struct MdReview {
+  Block marks;
+  unsigned revision;
+  int current; // One-based. Zero means no active mark.
+  bool open, presented, reveal, accept;
+  cui_rect tool, first_choice;
+} MdReview;
+
 typedef struct MdEditorOptions {
   String label, hint, error, placeholder;
   int presentation;      // MD_FRAMED (default) or MD_FULL_BLEED
@@ -94,6 +121,8 @@ typedef struct MdEditorOptions {
   String file_name, status_text; // Optional host text, borrowed during draw.
   bool host_status; // Host supplies even an empty status instead of automatic Saved/Modified.
   bool sidebar_toggle; // Draws a Show sidebar button first in the command bar.
+  const MdReviewMenu *review_menu; // Optional toolbar content for this frame.
+  const MdReviewEdit *review_edit; // Borrow one approved decision for this draw only.
 } MdEditorOptions;
 
 typedef struct MdEditorResult {
@@ -108,6 +137,8 @@ typedef struct MdEditorResult {
   MdPresetRequest preset;
   Symbol file_action, ui_theme; // One-shot requests; zero means no request.
   bool sidebar_toggled;  // The Show sidebar button was pressed this frame.
+  unsigned review_id;
+  Symbol review_outcome, review_action, review_kind;
 } MdEditorResult;
 
 typedef struct MdPresetPanel {
@@ -222,6 +253,8 @@ typedef struct MdEditor {
   int appearance_section;
   MdPointer pointer;
   MdFindBar find_bar;
+  MdReview review;
+  bool review_enabled;
   MdLinkDialog link_dialog;
   MdBufferSync buffer;
   MdClipboard clipboard;
@@ -285,6 +318,7 @@ void MdEditor.close(MdEditor e) {
   xfree(e.find_bar.query.buffer);
   xfree(e.find_bar.query);
   e.find_bar.matches.free();
+  if (e.review.marks) e.review.marks.free();
   xfree(e.presets.name.buffer);
   xfree(e.presets.name);
   xfree(e);
@@ -295,6 +329,21 @@ MdEditorResult MdEditor.draw(MdEditor e, Ui ui, String id, char *buffer,
                              size_t capacity, MdEditorOptions options) {
   MdEditor.configure_frame(e, ui, id, options);
   bool changed = MdEditor.sync_buffer(e, buffer, capacity);
+  e.review_enabled = options.toolbar && options.review_menu;
+  if (e.review.revision != e.document.revision || e.disabled || !e.review_enabled) {
+    if (e.review.revision != e.document.revision) e.clear_review();
+    e.review.open = false;
+  }
+  MdReviewChoice choice = {0};
+  Symbol outcome = 0, review_kind = 0;
+  if (options.review_edit) {
+    outcome = !editor_is_editable(e) || e.buffer.unloaded || e.dialog_open() ||
+      e.block_menu_open ? <blocked> : e.document.apply_review(options.review_edit, capacity);
+    if (outcome == <applied>) {
+      changed = MdEditor.sync_buffer(e, buffer, capacity) || changed;
+      e.pointer.preferred_x = e.pointer.caret_row = -1;
+    } else if (outcome == <limit>) e.refused = true;
+  }
 
   cui_theme *theme = ui.theme_get();
   float height = options.height ? options.height : 320;
@@ -313,8 +362,15 @@ MdEditorResult MdEditor.draw(MdEditor e, Ui ui, String id, char *buffer,
       MdEditor.draw_document_frame(e, ui, height);
       if (options.toolbar)
         ui.box (width: fill, height: e.toolbar_height)
-          draw_toolbar(e, ui);
+          draw_toolbar(e, ui, options.review_menu, &choice);
       else ui.id ("toolbar") draw_link_popover(e, ui);
+      if (choice.action) review_kind = e.review_mark(e.review.current).kind;
+      if (choice.action == <apply> && !options.review_edit) {
+        outcome = editor_is_editable(e) && !e.buffer.unloaded ?
+          e.document.apply_review(&choice.edit, capacity) : <blocked>;
+        if (outcome == <limit>) e.refused = true;
+        if (outcome == <applied>) e.changed();
+      }
       if (e.document.revision != e.buffer.revision)
         changed = MdEditor.sync_buffer(e, buffer, capacity) || changed;
       if (e.find_bar.open && !options.toolbar) draw_find_bar(e, ui);
@@ -350,7 +406,14 @@ MdEditorResult MdEditor.draw(MdEditor e, Ui ui, String id, char *buffer,
     if (e.focus) ui.request_wakeup(0.5f);
   }
 
-  return MdEditor.draw_result(e, changed);
+  MdEditorResult result = MdEditor.draw_result(e, changed);
+  if (options.review_edit || choice.action) {
+    result.review_action = choice.action;
+    result.review_kind = review_kind;
+    result.review_id = options.review_edit ? options.review_edit->id : e.review.current;
+    result.review_outcome = outcome;
+  }
+  return result;
 }
 
 static void MdEditor.configure_frame(MdEditor e, Ui ui, String id,
@@ -509,7 +572,7 @@ void MdEditor.set_access(MdEditor e, Ui ui, MdEditorOptions options) {
 }
 
 bool MdEditor.dialog_open(MdEditor e) =>
-  e.link_dialog.open || e.appearance_open || e.file_menu_open;
+  e.link_dialog.open || e.appearance_open || e.file_menu_open || e.review.open;
 static bool editor_is_editable(MdEditor e) => !e.read_only && !e.disabled;
 void MdEditor.format(MdEditor e, int mark) {
   e.request_focus();
@@ -584,7 +647,7 @@ static void paint(Ui ui, cui_rect area, void *user) {
 
 // ---- Hit testing and caret geometry ----
 
-static bool point_in_rect(cui_vec2 p, cui_rect r) {
+module bool point_in_rect(cui_vec2 p, cui_rect r) {
   return p.x >= r.x && p.y >= r.y && p.x < r.x + r.w && p.y < r.y + r.h;
 }
 int MdEditor.hit_row(MdEditor e, float y) {
@@ -1356,6 +1419,9 @@ bool MdEditor.event(MdEditor e, Ui ui, const cui_input_event *event) {
   if (e.block_menu_open || e.file_menu_open) return false;
   if (e.edit_menu && e.edit_menu.presenting() && event.kind == CUI_INPUT_MOUSE_BUTTON)
     return false;
+  if (e.review_enabled && !e.link_dialog.open && !e.find_bar.open &&
+      (e.review.open || e.input_owned) && review_key(e, ui, event)) return true;
+  if (e.review.open) return false;
   if (e.dialog_open()) return MdEditor.dialog_event(e, event);
 
   e.sync_focus(ui);
@@ -1372,6 +1438,10 @@ bool MdEditor.event(MdEditor e, Ui ui, const cui_input_event *event) {
     if (over_editor_bar(e, ui.mouse_pos())) return false;
     if (event.button == CUI_MOUSE_LEFT) {
       if (event.down && !e.pointer.dragging) {
+        if (e.review_enabled && !e.find_bar.open && review_hit(e, ui.mouse_pos())) {
+          ui.request_redraw();
+          return true;
+        }
         int task = task_at(e, ui.mouse_pos());
         if (task) {
           e.pointer.pressed_task = task;
@@ -1865,8 +1935,8 @@ static void draw_view_tools(MdEditor e, Ui ui) {
   draw_appearance_tool(e, ui);
 }
 
-static void draw_toolbar(MdEditor e, Ui ui) {
-  bool hidden = e.auto_hide && e.toolbar_hidden && !e.find_bar.open &&
+static void draw_toolbar(MdEditor e, Ui ui, const MdReviewMenu *menu, MdReviewChoice *choice) {
+  bool hidden = e.auto_hide && e.toolbar_hidden && !e.find_bar.open && !e.review.open && !e.review.presented &&
                 !e.block_menu_open && !e.link_dialog.open && !e.appearance_open && !e.file_menu_open;
   bool find = e.find_bar.open;
   e.toolbar_alpha = ui.animate(ui.make_id("toolbar-opacity"), hidden ? 0 : 1);
@@ -1894,6 +1964,7 @@ static void draw_toolbar(MdEditor e, Ui ui) {
             ui.spacer();
           }
           md_tool_divider(ui);
+          if (menu && !find) draw_review_tool(e, ui, menu, choice);
           draw_view_tools(e, ui);
         }
         if (find && narrow)
@@ -1971,11 +2042,12 @@ static void draw_status_bar(MdEditor e, Ui ui, MdEditorOptions options, bool cha
 
 static void reveal_caret(MdEditor e, Ui ui) {
   bool find = e.find_bar.open && e.find_bar.reveal;
-  if ((!e.reveal && !find) || e.viewport.h <= 0 || !e.layout.line_count) return;
+  int review = review_target(e);
+  if ((!e.reveal && !find && review < 0) || e.viewport.h <= 0 || !e.layout.line_count) return;
   MdDocument d = e.document;
-  int at = find ? find_match_start(&e.find_bar)
+  int at = review >= 0 ? review : find ? find_match_start(&e.find_bar)
                 : e.source_view ? d.source.cursor : d.cursor;
-  MdPosition pos = find ? e.layout.positions[at]
+  MdPosition pos = review >= 0 || find ? e.layout.positions[at]
                         : layout_caret(e, at, editor_caret_row(e, at));
   float top = e.rect.y + pos.y;
   float offset = e.viewport.y - e.rect.y;
@@ -1986,7 +2058,7 @@ static void reveal_caret(MdEditor e, Ui ui) {
     ui.scroll_to("document-scroll", fmaxf(0, offset + top - safe_top - 10));
   else if (top + pos.h > safe_bottom)
     ui.scroll_to("document-scroll", offset + top + pos.h - safe_bottom + 10);
-  e.reveal = e.find_bar.reveal = false;
+  e.review.reveal = e.reveal = e.find_bar.reveal = false;
 }
 
 // A stationary pointer outside the viewport continues extending selection.

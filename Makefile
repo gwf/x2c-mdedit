@@ -37,6 +37,7 @@ run: native
 notices: $(X2C_HOME)/packages/x2cui/BUNDLE.json
 	rm -rf "$(NOTICES)"
 	mkdir -p "$(NOTICES)/app_crash" "$(NOTICES)/x2c" "$(NOTICES)/x2cui" "$(NOTICES)/file_store" "$(NOTICES)/app_update" "$(NOTICES)/fonts"
+	cp -p spelling/NOTICE "$(NOTICES)/spelling.txt"
 	cp -p "$(X2C_HOME)/licenses/"* "$(NOTICES)/x2c/"
 	cp -p "$(X2C_HOME)/packages/x2cui/LICENSES/"* "$(NOTICES)/x2cui/"
 	cp -p "$(X2C_HOME)/packages/app_crash/LICENSE" "$(NOTICES)/app_crash/"
@@ -52,6 +53,7 @@ web-build:
 	mkdir -p "$(SITE_OUTPUT)"
 	cp builds/web/index.html "$(SITE_OUTPUT)/app.html"
 	cp builds/web/app-support.js builds/web/app-identity.js builds/web/mdedit.js builds/web/mdedit.wasm builds/web/md-host.js "$(SITE_OUTPUT)/"
+	cp spelling/NOTICE "$(SITE_OUTPUT)/spelling-NOTICE.txt"
 	cp site/index.html site/landing.css site/landing.js "$(SITE_OUTPUT)/"
 
 web: web-build
@@ -72,6 +74,7 @@ check-input:
 	./builds/focus-tests
 	./builds/transition-tests
 	./builds/document-tests
+	./builds/review-tests
 
 check-web: web-build
 	python3 build-public.py web-tests
@@ -79,6 +82,7 @@ check-web: web-build
 	node builds/web/dispatch-tests-node.cjs
 	node builds/web/focus-tests-node.cjs
 	node builds/web/transition-tests-node.cjs
+	node builds/web/review-tests-node.cjs
 
 check-site: web-build
 	node tests/site.cjs

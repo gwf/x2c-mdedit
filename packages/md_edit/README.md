@@ -158,6 +158,58 @@ Submitted canvas callbacks borrow the editor until the CUI frame finishes.
 Retain the editor through `end_frame`; the standalone app replaces an editor
 at the next draw boundary rather than while its canvas is pending.
 
+## Marking passages for review
+
+The host supplies the checks. The package has no dictionary, background task, service connection, or review storage in the Markdown.
+
+1. Check that the result belongs to the active editor and its current document revision. Use `document.prose_run(start, end)` to check a visible byte interval for code, raw blocks, rules, and line breaks.
+2. Convert visible boundaries with `document.source_offset(start, false)` and `document.source_offset(end, true)`. Call `editor.add_review(start, end, kind)` with the resulting source offsets. The interval is half open. A false return means the range cannot be projected. Use `<spelling>` for a spelling mark. Other kinds use the accent color.
+3. The editor orders marks by source start. Use `editor.review_count()` and `editor.review_mark(item)` to read them. Item numbers start at one and can change on insertion or dismissal. Document edits invalidate all marks. Switching views preserves them.
+4. To enable inspection, supply a toolbar and an `options.review_menu` pointer each draw. When `editor.review.open` is true, set `menu.item` to `editor.review.current`, supply a title, optional detail, and up to eight labeled choices. A zero item allows controls when no marks exist. Keep the menu and its text valid for the draw.
+5. Each `<apply>` choice contains an `MdReviewEdit`. A click or Enter on the first correction applies it in the same draw. Read `result.review_action`, `review_kind`, `review_id` (the item number), and `review_outcome`. The host handles other actions such as `editor.dismiss_review(item)`. Call `editor.clear_review()` before replacing a batch.
+
+A host with its own controls can pass a decision directly as described below. Supply one decision per draw. The [app implementation](../../app-review.x) shows both advice and alternatives.
+
+## Applying a reviewed correction
+
+After the writer approves a literal correction, supply one `MdReviewEdit`
+in `MdEditorOptions.review_edit` for a single draw. Clear the option after
+that draw, including on refusal. The editor borrows the record and its two
+byte spans during the call. A host without review support leaves the pointer
+null. Rebuild the component and host together.
+
+Capture `editor.document.revision` and exact source bytes when proposing
+the edit. Keep proposals with their originating editor and discard them on
+replacement. Two editors can have the same revision. The following example
+assumes the source was `"teh note"` when the host captured `revision`.
+
+```x2c
+MdReviewEdit edit = {.id = 1, .revision = revision, .start = 0,
+  .expected = "teh", .removed = 3, .replacement = "the", .inserted = 3};
+options.review_edit = &edit;
+MdEditorResult result = editor.draw(ui, "notes", buffer, capacity, options);
+options.review_edit = NULL;
+```
+
+Use a nonzero decision ID. The source offset and both lengths count UTF-8
+bytes. Supply at least `removed` bytes at `expected` and `inserted` bytes
+at `replacement`. A target must be nonempty. Zero inserted bytes delete it.
+The component synchronizes the host buffer before checking the decision.
+Use `result.review_id` and `result.review_outcome` to identify the result.
+
+| Outcome | Meaning |
+| --- | --- |
+| `<applied>` | The correction entered the host buffer as one undoable change. |
+| `<stale>` | The revision or expected text changed. |
+| `<blocked>` | Access, a dialog, or an unloaded buffer prevents editing. |
+| `<invalid>` | The request has invalid fields, splits a character, contains invalid replacement bytes, or makes no change. |
+| `<formatting>` | The range is outside a single literal prose run or the parse would change other content or formatting. |
+| `<limit>` | A document, host, or history limit prevents the edit. The result also sets `refused`. |
+
+No decision produces zero in both result fields. A refused correction leaves
+Undo and Redo intact. Check the outcome for the decision even if another edit
+set `result.changed` during the same frame.
+
 ## Undo retention
 
 Undo stores reversible source and visible/style deltas, including selections

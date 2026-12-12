@@ -138,7 +138,7 @@ static void measure_types(MdEditor e, Ui ui) {
   }
 }
 
-static const MdType *type_for(MdLayout &layout, MdStyle style) {
+module const MdType *type_for(MdLayout &layout, MdStyle style) {
   if (style.kind == MD_FENCE) return &layout.fence_type;
   if (MdStyle.is_heading(style)) return &layout.heading_types[style.kind - MD_H1];
   return &layout.body_type;
@@ -545,9 +545,10 @@ static void paint_row(
   }
   if (row.marker_x) paint_marker(e, ui, row, type.regular, area);
   if (row.code_count) paint_code_boxes(e, e.layout, ui, area, row);
-  if (e.focus || e.read_only || e.link_dialog.open || e.appearance_open)
+  if (e.focus || e.read_only || e.review.open || e.link_dialog.open || e.appearance_open)
     paint_selection(e, ui, area, row, type.regular.height);
   paint_find_matches(e, ui, area, row, type.regular.height);
+  paint_review(e, ui, area, row, type.regular.height);
   paint_glyphs(e, ui, area, row, type, code);
 }
 

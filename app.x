@@ -1,6 +1,6 @@
 import "x2cui" with App, Ui, Offscreen, TextField, AppExit, AppExitRequest, AppExitSupport, AppMenu;
 import "file_store" with FileStore, FileStoreOptions, FileOp, FileResult, FileVersion;
-import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdInput, MdFileMenu, MdHeading,
+import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdReviewMenu, MdInput, MdFileMenu, MdHeading,
   MD_SOURCE_CAP, MD_FULL_BLEED, MdAppearance, MdAppearancePreset, MdPresetCatalog,
   MdPresetRequest, MD_PRESET_NAME_SIZE, MD_PRESET_NONE, MD_PRESET_SELECT,
   MD_PRESET_SAVE, MD_PRESET_RENAME, MD_PRESET_DELETE;
@@ -10,6 +10,7 @@ import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdInput, MdFile
 #include "platform.h"
 #include "native-diagnostics.h"
 #include "style-config.x"
+#include "app-review.x"
 #include "sessions.x"
 #include "style-storage.h"
 
@@ -39,6 +40,7 @@ class MdApp struct {
   bool fonts_ready;
   MdEditorResult result;
   MdEditorOptions options;
+  MdProof proof;
   MdStyleConfig styles;
   MdPresetCatalog catalog;
   FileStore style_store;
@@ -103,11 +105,13 @@ void MdApp.close(MdApp state) {
   if (!state) return;
   state.editor.close();
   state.notes.close();
+  if (state.proof.ignored) state.proof.ignored.free();
   for (int i = 0; i < state.visit_count; i++) _clear_visit(state.visits[i]);
   state.example_operation.close();
   state.example_store.close();
   state.free_seed_jobs();
   if (state.styles.items) state.styles.items.free();
+  state.proof.settings.close();
   state.style_operation.close();
   state.style_version.close();
   state.style_store.close();
@@ -252,6 +256,7 @@ static void MdApp.poll_styles(MdApp state) {
     if (result.kind == <open>) {
       if (result.status != <ok>) { state.style_warning = true; return; }
       state.style_store = operation.take_store();
+      state.proof.settings.read(state.style_store);
       state.style_operation = state.style_store.read("styles.json", INT_MAX);
     } else if (result.kind == <read>) state.read_styles(result);
     else state.styles_written(result);
@@ -570,6 +575,7 @@ static void MdApp.show_first_example(MdApp state, const char *first) {
 void MdApp.poll(MdApp state) {
   bool modal = state.file.dialog != 0;
   state.poll_styles();
+  if (state.proof.settings.poll()) state.proof.started = false;
   if (state.session_phase != <catalog> && !state.session_action) state.tick_examples();
   state.file.tick();
   MdApp.poll_trash(state);
@@ -999,6 +1005,7 @@ static void MdApp.install_session(MdApp state) {
   state.editor.close();
   state.file = state.staged_file; state.staged_file = NULL;
   state.file.protect_save = true;
+  state.proof.reset();
   state.editor = state.staged_editor; state.staged_editor = NULL;
   state.active_session = state.target_session; state.target_session = NULL;
   state.file.replaced = false;
@@ -1226,6 +1233,7 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (replaced) {
     MdEditor replacement = MdEditor.new();
     state.editor.close();
+    state.proof.reset();
     state.editor = replacement;
     state.file.replaced = false;
   }
@@ -1311,7 +1319,7 @@ void MdApp.draw(MdApp state, Ui ui) {
   state.notes.draw_picker(ui);
   state.record_visit();
   if (state.file.replaced || state.result.changed) ui.request_redraw();
-  if (state.file.busy() || state.example_operation || state.style_operation) ui.request_wakeup(0.02);
+  if (state.file.busy() || state.example_operation || state.style_operation || state.proof.settings.op) ui.request_wakeup(0.02);
   if (state.sessions_enabled) state.schedule_checkpoint(ui, now);
   if (state.window) state.publish_title();
   if (state.exit) state.exit.set_unsaved(state.exit_pending_changes());
@@ -1668,9 +1676,14 @@ static void MdApp.draw_notes(MdApp state, Ui ui) {
   state.options.disabled = disabled || state.session_action != 0;
   bool settings_open = state.editor.appearance_open;
   unsigned revision = state.editor.document.revision;
+  state.proof.tick(state.editor, ui, ui.time());
+  MdReviewMenu review = state.proof.menu(state.editor);
+  state.options.review_menu = &review;
   state.editor.edit_menu = state.menu;
   state.result = state.editor.draw(ui, "notes", markdown.buffer,
                                    markdown.capacity, state.options);
+  state.options.review_menu = NULL;
+  state.proof.finish(state.editor, ui, state.result);
   if (state.notes.view == MD_VIEW_PIN_DOCUMENT && revision != state.editor.document.revision)
     ui.request_redraw();
   if (state.restore_scroll > 0) {

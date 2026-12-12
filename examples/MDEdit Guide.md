@@ -25,6 +25,7 @@ From left to right, the toolbar has these controls:
 - **Bold**, **Italic**, **Strikethrough**, and **Inline code** format the selection.
 - **Link** adds, changes, or removes a link.
 - **Bulleted list**, **Numbered list**, and **Task list** change the current paragraph into a list item.
+- **Review** opens spelling and repeated-word suggestions. Look for the speech bubble.
 - **Copy Markdown** copies the whole note as Markdown.
 - **Settings** holds view options and Markdown themes.
 
@@ -86,6 +87,19 @@ In a code block, Tab inserts four spaces.
 - Command-Z undoes. Command-Shift-Z or Command-Y redoes.
 
 Undo history has no fixed step limit. It keeps up to 128 MiB of changes and discards the oldest changes only after that.
+
+## Review
+
+Pause after typing. A red squiggle marks a possible English spelling error. A second kind of squiggle marks repeated words such as “the the”.
+
+Click the squiggle or press F7 to inspect a suggestion. The active passage has a light tint. Use F7 and Shift-F7 to move between suggestions. Choose a correction or press Enter for the first one. Escape closes the menu. Command-Z undoes a correction.
+
+- **Ignore once** hides this occurrence until the next edit.
+- **Ignore in this note** skips the word until you switch notes or reopen the note.
+- **Add to dictionary** remembers the word across notes. To remove it, place the caret inside the word and open Review. Choose **Forget**.
+- Use the Review menu to switch English spelling and repeated-word checks on or off separately.
+
+Both checks run locally in Source and formatted views. Spelling covers common US and British English words. The checker skips code, link destinations, web addresses, and many technical terms. Names and uncommon words can still get a squiggle.
 
 ## Find
 

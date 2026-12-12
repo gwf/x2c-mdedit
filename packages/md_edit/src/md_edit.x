@@ -7,6 +7,7 @@ module {
   "editor.x",
   "checkpoint.x",
   "find.x",
+  "review.x",
   "style-panel.x",
   "formatted-view.x",
   "source-view.x",

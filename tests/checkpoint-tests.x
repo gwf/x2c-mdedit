@@ -1,5 +1,5 @@
 import "x2cui" with Ui, Offscreen;
-import "md_edit" with MdEditor, MdDocument, MdStyle, MdEditorResult, MdEditorOptions;
+import "md_edit" with MdEditor, MdDocument, MdStyle, MdEditorResult, MdEditorOptions, MdReviewEdit;
 
 static int checks, failures;
 
@@ -103,7 +103,9 @@ static void round_trip(MdEditor control, Block encoded, bool draw, const char *l
     screen.begin();
     MdEditorResult result = restored.draw(screen.ui(), "checkpoint", host, capacity, (MdEditorOptions){0});
     screen.end();
-    expect(result.can_undo && result.can_redo && !result.changed &&
+    int at = control.document.history.at;
+    expect(result.can_undo == (at > 0) && result.can_redo == (at < control.document.history.count) &&
+      !result.changed &&
       equal_document(control.document, restored.document), "first draw preserves restored state");
   }
   walk(control.document, restored.document, false);
@@ -148,6 +150,30 @@ static void branch_fixture(void) {
   round_trip(original, encoded, false, "typing and trailing paragraph");
 }
 
+static void review_fixture(void) {
+  Offscreen screen = auto Offscreen.open(640, 480);
+  MdEditor editor = auto MdEditor.new();
+  MdDocument d = editor.document;
+  char host[128] = "teh [link](u)\n";
+  screen.begin();
+  editor.draw(screen.ui(), "review", host, sizeof host, (MdEditorOptions){0});
+  screen.end();
+  d.select(d.content.length, d.content.length);
+  d.newline();
+  d.format(1);
+  MdReviewEdit edit = {.id = 1, .revision = d.revision, .start = 0,
+    .removed = 3, .expected = "teh", .inserted = 5, .replacement = "their"};
+  screen.begin();
+  MdEditorResult result = editor.draw(screen.ui(), "review", host, sizeof host,
+    (MdEditorOptions){.review_edit = &edit});
+  screen.end();
+  expect(result.review_outcome == <applied> && d.history.count == 3 &&
+    !strcmp(host, "their [link](u)\n"), "review after typing style change");
+  Block encoded = auto Block.new(1);
+  editor.encode_checkpoint(encoded);
+  round_trip(editor, encoded, true, "correction with trailing paragraph and link");
+}
+
 int main(int argc, char **argv) {
   Pool.open();
   defer Pool.close();
@@ -182,6 +208,7 @@ int main(int argc, char **argv) {
     }
     if (argc == 1) {
       branch_fixture();
+      review_fixture();
       MdEditor large = auto budget_fixture();
       Block large_record = auto Block.new(1);
       double start = now_ms();

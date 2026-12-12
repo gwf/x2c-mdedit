@@ -102,6 +102,14 @@ typedef struct MdLimit {
   size_t actual, maximum;
 } MdLimit;
 
+// A single approved literal correction. Both byte spans are borrowed for the
+// call. The target is [start, start + removed) in this revision's source.
+typedef struct MdReviewEdit {
+  unsigned id, revision;
+  int start, removed, inserted;
+  const char *expected, *replacement;
+} MdReviewEdit;
+
 typedef struct MdDocument {
   Scope storage;  // Retained payloads share the document handle's scope.
   MdContent content;
@@ -654,6 +662,12 @@ module bool MdDocument.source_replace_with_caret(MdDocument d, int start,
   if (needed >= MD_SOURCE_CAP)
     return d.refuse_limit(<source>, needed, MD_SOURCE_CAP - 1);
   MdDocument next = auto MdDocument.new();
+  stage_source(d, next, start, end, text, length);
+  return MdDocument.apply_source_edit(d, next, start + caret_offset, typing);
+}
+
+static void stage_source(MdDocument d, MdDocument next, int start, int end,
+                         const char *text, int length) {
   const char *previous = d.source.text ? d.source.text : "";
   int tail = d.source.length - end;
   char *source = next.source.text = xmalloc(start + length + tail + 1);
@@ -661,7 +675,6 @@ module bool MdDocument.source_replace_with_caret(MdDocument d, int start,
   if (length) memcpy(source + start, text, length);
   memcpy(source + start + length, previous + end, tail + 1);
   next.source.length = strlen(source);
-  return MdDocument.apply_source_edit(d, next, start + caret_offset, typing);
 }
 
 void MdDocument.break_group(MdDocument d) { d.group.active = false; }
@@ -841,6 +854,120 @@ static void MdDocument.splice(MdDocument d, int start, int end,
   memcpy(d.content.text + start, text, length);
   d.content.length += length - (end - start);
   d.cursor = d.anchor = start + length;
+}
+
+// A source range can contain markers or represent fewer visible bytes (an
+// escape or entity). A literal correction must identify the same run in both.
+static bool review_run(MdDocument d, int start, int length, int at) {
+  int end = at + length;
+  if (end > d.source.mapped_length || end > d.content.length || d.visible_offset(start) != at ||
+      d.source_offset(at, false) != start || d.source_offset(end, true) != start + length ||
+      d.visible_offset(start + length) != end ||
+      memcmp(d.source.text + start, d.content.text + at, length) ||
+      memchr(d.source.syntax + start, 1, length)) return false;
+  MdStyle style = d.content.style[at];
+  if ((style.marks & MD_CODE) || style.kind == MD_FENCE ||
+      style.kind == MD_RULE || style.kind == MD_RAW) return false;
+  for (int i = at; i < end; i++)
+    if (d.content.text[i] == '\n' || !same_style(style, d.content.style[i])) return false;
+  return true;
+}
+
+// Parsing a local change can reinterpret text elsewhere. Compare the whole
+// mapped result against a single visible splice, using the live reference IDs.
+static bool review_matches(MdDocument d, MdDocument next, int at, int removed, int inserted) {
+  int mapped = d.source.mapped_length, delta = inserted - removed;
+  if (mapped > d.content.length || next.content.length != mapped + delta) return false;
+  // Empty trailing paragraphs have no source. Leave them in the live model.
+  for (int i = mapped; i < d.content.length; i++)
+    if (d.content.text[i] != '\n') return false;
+  if (memcmp(d.content.text, next.content.text, at) ||
+      memcmp(d.content.text + at + removed, next.content.text + at + inserted,
+             mapped - at - removed)) return false;
+  int map[MD_LINKS] = {0};
+  if (map_links(d, next, map)) return false;
+  for (int i = 0; i < next.content.length; i++) {
+    int old = i < at ? i : i < at + inserted ? at : i - delta;
+    MdStyle style = next.content.style[i];
+    style.link = map[style.link];
+    style.info = map[style.info];
+    if (!same_style(style, d.content.style[old])) return false;
+  }
+  return true;
+}
+
+// Return true if the correction consumed the selection or the caret.
+static bool adjust_review_selection(int &anchor, int &cursor, int start, int end, int delta) {
+  if (anchor >= end && cursor >= end) {
+    anchor += delta;
+    cursor += delta;
+    return false;
+  }
+  if (anchor <= start && cursor <= start && (anchor != start || cursor != start))
+    return false;
+  anchor = cursor = end + delta;
+  return true;
+}
+
+module Symbol MdDocument.apply_review(MdDocument d, const MdReviewEdit *edit, size_t capacity) {
+  if (edit.revision != d.revision) return <stale>;
+  int start = edit.start, removed = edit.removed, inserted = edit.inserted;
+  if (!edit.id || !edit.expected || (inserted && !edit.replacement) ||
+      start < 0 || removed <= 0 || inserted < 0 || start > d.source.length ||
+      removed > d.source.length - start) return <invalid>;
+  int end = start + removed;
+  if (MdDocument.source_boundary(d, start) != start ||
+      MdDocument.source_boundary(d, end) != end) return <invalid>;
+  if (memcmp(d.source.text + start, edit.expected, removed)) return <stale>;
+  d.limit = (MdLimit){0};
+  size_t size = d.source.length - removed + (size_t)inserted;
+  size_t bound = capacity < MD_SOURCE_CAP ? capacity : MD_SOURCE_CAP;
+  if (size >= bound) {
+    d.refuse_limit(<source>, size, bound ? bound - 1 : 0);
+    return <limit>;
+  }
+  int at = d.visible_offset(start), delta = inserted - removed;
+  if (!review_run(d, start, removed, at)) return <formatting>;
+  if (!MdDocument.can_replace(d, at, at + removed, inserted)) return <limit>;
+  // Each changed byte can retain its style, visible byte, and source byte.
+  size_t bytes = sizeof *d.history.first + (removed + inserted) * (sizeof(MdStyle) + 2);
+  if (bytes > MD_HISTORY_BYTES) {
+    d.refuse_limit(<history>, bytes, MD_HISTORY_BYTES);
+    return <limit>;
+  }
+  if (inserted == removed && !memcmp(edit.expected, edit.replacement, inserted)) return <invalid>;
+  MdDocument next = auto MdDocument.new();
+  stage_source(d, next, start, end, edit.replacement, inserted);
+  if (next.source.length != size) return <invalid>;
+  const unsigned char *bytes_in = (const unsigned char *)next.source.text;
+  for (int i = start; i < start + inserted;) {
+    int length = scan_utf8_length(bytes_in + i);
+    if (length < 0 || length > start + inserted - i) return <invalid>;
+    i += length;
+  }
+  if (!parse_markdown(next)) {
+    d.limit = next.limit;
+    d.refused = true;
+    return <limit>;
+  }
+  if ((inserted && !review_run(next, start, inserted, at)) ||
+      !review_matches(d, next, at, removed, inserted)) return <formatting>;
+
+  // No more refusals. Use the selections captured by splice and keep
+  // independent visible state that reparsing alone would discard.
+  MdStyle style = d.content.style[at];
+  MdDocument.splice(d, at, at + removed, next.source.text + start, inserted);
+  for (int i = at; i < at + inserted; i++) d.content.style[i] = style;
+  MdDocument.take_source(d, next);
+  d.anchor = d.edit.state.anchor;
+  d.cursor = d.edit.state.cursor;
+  d.source.anchor = d.edit.state.source_anchor;
+  d.source.cursor = d.edit.state.source_cursor;
+  if (adjust_review_selection(d.anchor, d.cursor, at, at + removed, delta))
+    d.typing = MdDocument.selection_style(d);
+  adjust_review_selection(d.source.anchor, d.source.cursor, start, end, delta);
+  MdDocument.record_edit(d, false, true, edit_time());
+  return <applied>;
 }
 
 static int copy_reference(MdDocument to, MdDocument from, int link, int *map) {

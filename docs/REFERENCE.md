@@ -109,6 +109,14 @@ Aligning generic CUI browser field modifiers is a separate shared UI issue.
 Style presets retain their existing persistence adapter. Their browser
 concurrency limitation remains separate from document safe saves.
 
+## Review and spelling
+
+[Review](../examples/MDEdit%20Guide.md#review) checks visible prose in both editor views. English spelling uses a bundled list of US and British words. The app also detects adjacent identical words separated by a space. It marks up to 512 findings after a pause in typing. A click on a squiggle or F7 opens the review menu.
+
+The spelling check skips contractions, non-ASCII words, and many identifiers. Alternatives cover a single letter change, insertion, deletion, or transposition. A spelling mark can have no close match. If the editor cannot preserve formatting, edit the passage manually.
+
+The app saves the switches and up to 1,024 personal words in `spelling.json` in the app preferences. The browser uses IndexedDB for the current origin. Failed saves can be retried from Review. When storage is unavailable, switch changes apply to the current run. No review data goes in the Markdown. The app makes no requests to a co-editor service.
+
 ## Using the component
 
 The caller owns a NUL-terminated Markdown buffer and its capacity, as with
