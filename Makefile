@@ -6,6 +6,7 @@ PORT ?= 4420
 APP_PACKAGE ?= $(X2C_HOME)/bin/x2c-app-package
 PACKAGE = "$(APP_PACKAGE)" $(if $(VERSION),--version "$(VERSION)")
 SITE_OUTPUT := builds/site
+WEB_ARCHIVE := builds/dist/mdedit-web.zip
 NOTICES := builds/licenses
 .DEFAULT_GOAL := build
 
@@ -46,13 +47,16 @@ notices: $(X2C_HOME)/packages/x2cui/BUNDLE.json
 	  cp -p "$$dir/OFL.txt" "$(NOTICES)/fonts/$$family-OFL.txt"; done
 
 # builds/web holds the app page and checks; builds/site adds the landing page.
-web-build:
+web-build: notices
 	python3 build-public.py web
 	rm -rf "$(SITE_OUTPUT)"
 	mkdir -p "$(SITE_OUTPUT)"
 	cp builds/web/index.html "$(SITE_OUTPUT)/app.html"
 	cp builds/web/app-support.js builds/web/app-identity.js builds/web/mdedit.js builds/web/mdedit.wasm builds/web/md-host.js "$(SITE_OUTPUT)/"
 	cp site/index.html site/landing.css site/landing.js "$(SITE_OUTPUT)/"
+	# Package the clean site first. The packager generates both icon assets.
+	$(PACKAGE) web-zip "$(SITE_OUTPUT)" "$(NOTICES)" "$(WEB_ARCHIVE)"
+	python3 tools/preview-web-icons.py "$(WEB_ARCHIVE)" "$(SITE_OUTPUT)" builds/web
 
 web: web-build
 	python3 tools/serve.py --port "$(PORT)" --open "$(SITE_OUTPUT)"
@@ -110,6 +114,5 @@ else
 	$(PACKAGE) mac-zip builds/MDEdit.app "builds/dist/mdedit-macos-$(shell uname -m).zip"
 endif
 
-web-dist: web-build notices
+web-dist: web-build
 	$(PACKAGE) symbols builds/private/mdedit-web-symbols.zip builds/web/mdedit.wasm builds/web/mdedit.js.symbols
-	$(PACKAGE) web-zip "$(SITE_OUTPUT)" "$(NOTICES)" builds/dist/mdedit-web.zip

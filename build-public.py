@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build mdedit using a shared x2cui package; never patch or install CUI."""
+"""Build MDEdit using a shared x2cui package; never patch or install CUI."""
 import argparse
 from hashlib import sha256
 import json
@@ -60,7 +60,7 @@ def run(args, log):
 def check_x2c():
     """Stop before the build when x2c lacks the x2cui interface md_edit uses."""
     need = '.'.join(map(str, MINIMUM_X2C))
-    hint = (f'mdedit needs x2c {need} or newer. Set X2C_HOME to such an '
+    hint = (f'MDEdit needs x2c {need} or newer. Set X2C_HOME to such an '
             f'installation. X2C_HOME is {INSTALL}.')
     try:
         text = subprocess.run([str(X2C), '--version'], capture_output=True, text=True).stdout

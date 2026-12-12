@@ -16,6 +16,30 @@ async function localSite() {
   return {url, close: () => server.kill()};
 }
 
+async function checkIcon(page, root) {
+  const icon = new URL('app-icon.png', root).href;
+  const manifest = new URL('app.webmanifest', root).href;
+  assert.equal(await page.locator('link[rel="icon"]').evaluate(link => link.href), icon);
+  assert.equal(await page.locator('link[rel="manifest"]').evaluate(link => link.href), manifest);
+  const data = await page.evaluate(async url => {
+    const response = await fetch(url);
+    if (!response.ok) throw Error(url + ' returned ' + response.status);
+    return response.json();
+  }, manifest);
+  assert.equal(data.name, 'MDEdit');
+  assert.equal(new URL(data.start_url, manifest).href, root.href);
+  assert.equal(data.icons.length, 1);
+  assert.equal(new URL(data.icons[0].src, manifest).href, icon);
+  assert.equal(data.icons[0].sizes, '1024x1024');
+  assert.equal(data.icons[0].type, 'image/png');
+  assert.deepEqual(await page.evaluate(async url => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  }, icon), [1024, 1024]);
+}
+
 async function run() {
   const local = process.argv[2] ? null : await localSite();
   const root = new URL(process.argv[2] || local.url);
@@ -49,6 +73,8 @@ async function run() {
     const frame = await (await landing.locator('#editor').elementHandle()).contentFrame();
     await frame.waitForFunction(() => document.title === 'Welcome.md - MDEdit', null, {timeout:60000});
     assert(await frame.locator('#notice').isHidden());
+    await checkIcon(landing, root);
+    await checkIcon(frame, root);
     const box = await frame.locator('#canvas').boundingBox();
     assert(box.width > 600 && box.height > 400, `editor canvas is ${box.width}x${box.height}`);
 

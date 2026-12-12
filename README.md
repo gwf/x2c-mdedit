@@ -75,6 +75,8 @@ make dist
 
 `make dist` writes the macOS app and static web ZIPs to `builds/dist/`. Each includes third-party notices, including the licenses of the bundled fonts. `make serve` runs the source build without opening a browser.
 
+The single 1024 × 1024 PNG in [art/icon.png](art/icon.png) supplies the application icon. The `icon` field in `app-release.json` selects it for `x2c-app-package`. The tool creates the macOS icon, installs the Linux icon under `org.flake.mdedit`, and writes `app-icon.png` and `app.webmanifest` into the web ZIP. The preview build copies both files from the ZIP after packaging.
+
 ### Publish the hosted editor
 
 The application identity and packaging metadata live in `app-release.json`. Use the toolchain built by `tools/build-toolchain`. Set `X2C_HOME` to that installation. Build `make native-dist` from the release tag on both platforms. Gather both packages in one directory. Run `"$X2C_HOME/bin/x2c-app-package" stage <release-tag> /path/to/gwf.github.io --downloads <package-directory>` to stage the editor under `apps/mdedit/` and the native packages under `downloads/mdedit/`. Review and publish both directories together. After GitHub Pages deploys, run `node tests/site.cjs https://flake.org/apps/mdedit/` to verify the public editor.
