@@ -550,8 +550,12 @@ static void untitled(MdApp app, Offscreen screen, String folder) {
   settle(app, screen);
   expect(!app.file.name && !app.file.text.buffer[0], "New starts a separate blank session");
   edit(app, screen, "Untitled draft", 0);
+  app.proof.toggle_auto(screen.ui().time() + 3600);
+  expect(app.proof.automatic == !md_browser(), "only native notes allow automatic review");
   app.session_target(<open>, folder, "B.md", NULL);
   settle(app, screen);
+  expect(!app.proof.automatic && !app.proof.auto_due && !app.proof.coedit.job,
+    "switching notes ends automatic review");
   MdSession draft = NULL;
   for (MdSession slot = app.sessions; slot; slot = slot.next)
     if (!slot.name && slot.dirty) { draft = slot; break; }
@@ -711,9 +715,15 @@ static void spelling_preferences(FileStore store, bool preparing) {
     finish_preferences(b);
     expect(md_word_in(b.personal, "graylingville") && md_word_in(b.personal, "quilltown"),
       "concurrent personal dictionary additions survive");
+    expect(!b.checks, "old settings leave optional checks off");
+    b.change(<capital>, (MdWord){0});
+    finish_preferences(b);
+    b.change(<spaces>, (MdWord){0});
+    finish_preferences(b);
     b.change(<spell>, (MdWord){0});
     finish_preferences(b);
   } else {
+    expect(a.checks == (MD_CAPITAL | MD_SPACES), "optional checks survive restart");
     expect(a.spelling_off && md_word_in(a.personal, "graylingville") &&
       md_word_in(a.personal, "quilltown"), "reopen personal dictionary and spelling toggle");
     a.change(<forget>, (MdWord){"quilltown"});

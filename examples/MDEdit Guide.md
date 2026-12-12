@@ -25,9 +25,8 @@ From left to right, the toolbar has these controls:
 - **Bold**, **Italic**, **Strikethrough**, and **Inline code** format the selection.
 - **Link** adds, changes, or removes a link.
 - **Bulleted list**, **Numbered list**, and **Task list** change the current paragraph into a list item.
-- **Review** opens spelling and repeated-word suggestions. Look for the speech bubble.
 - **Copy Markdown** copies the whole note as Markdown.
-- **Settings** holds view options and Markdown themes.
+- **Settings** holds view options, writing checks, and Markdown themes.
 
 When the window is narrower than 600 points, the formatting controls collapse into one **Format** button. Its menu starts with a row of icons for the marks, Link, and the lists. The block types follow as a list.
 
@@ -98,10 +97,12 @@ Use F7 and Shift-F7 to move between marked words. Hover over a button at the bot
 
 - **Ignore once** hides this occurrence until the next edit.
 - **Ignore in this note** skips the word until you switch notes or reopen the note.
-- **Add to dictionary** remembers the word across notes. To remove it, place the caret inside the word and press F7. Choose **Forget**.
+- **Add to dictionary** remembers the word across notes. Go to **Settings → Writing checks** to filter or remove learned words.
 - The last two buttons switch spelling and repetition checks on or off. Press F7 to turn checks back on if there are no marks.
 
-Both checks run locally in Source and formatted views. Spelling covers common US and British English words. The checker skips code, link destinations, web addresses, and many technical terms. Names and uncommon words can still get a squiggle.
+**Settings → Writing checks** also lets you turn on capitalization, repeated punctuation, and extra spaces. These three checks start off.
+
+The checks run locally in Source and formatted views. Spelling covers common US and British English words. The checker skips code, link destinations, web addresses, and many technical terms. Names and uncommon words can still get a squiggle.
 
 ## Find
 

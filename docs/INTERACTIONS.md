@@ -68,6 +68,9 @@ the shared `Ui.dispatch_input` boundary.
 - Choose an alternative or press Enter to apply the first correction. An observation without a correction cannot change text. Escape returns focus to the editor.
 - The editor applies an accepted correction before dispatching the next input event. Undo restores the original source and selections.
 - Checking, inspecting, and ignoring a word do not change the note or its Undo history. Find retains its shortcuts while open.
+- In the desktop app, select a short run of prose in formatted view to show **Rewrite**. Selecting text and opening the chooser make no request. Choosing a style sends the selection to local Ollama.
+- In the desktop app, **Settings → Auto-review this note with Ollama** enables review of the current paragraph after a pause. Switching notes clears the setting. A purple underline opens the same menu of alternatives. **Dismiss** removes the suggestion. **Try again** resubmits the original passage.
+- **Settings → Writing checks** lists the individual checks and the searchable personal dictionary.
 
 ## Editing and formatting
 

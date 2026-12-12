@@ -32,7 +32,15 @@ The native app keeps its notes in `~/Documents/MDEdit` and creates the folder if
 
 In a build from this source, click a marked word or press **F7** to inspect a possible spelling error or repeated word. Choose a correction or press **Escape** to leave the text alone. Each correction takes one Undo. The same controls work in Source view.
 
-The checks run locally. The app includes an [English word list](spelling/NOTICE) and saves personal words in its preferences. See the [Review guide](examples/MDEdit%20Guide.md#review) for shortcuts and settings.
+Spelling works offline with the included [English word list](spelling/NOTICE). Open **Settings → Writing checks** to manage personal words and optional checks. See the [Review guide](examples/MDEdit%20Guide.md#review) for shortcuts and settings.
+
+### Rewrite a phrase in the desktop app
+
+The WebAssembly editor omits AI features. On the desktop, run Ollama with the `gemma3:4b` model installed on this computer. In formatted view, select a short phrase and click **Rewrite**. Choose **Shorter**, **Longer**, **Simpler**, **Technical**, **Elegant**, or **Dry**. Only then does MDEdit send the selected text to local Ollama.
+
+For example, select “are in the process of reviewing” and choose **Shorter**. If Ollama suggests “are reviewing”, click that wording to replace the phrase. **Try again** requests another suggestion. **Dismiss** removes the suggestion and keeps your text.
+
+To get suggestions while you write, turn on **Settings → Auto-review this note with Ollama**. After a pause, MDEdit sends the current paragraph to local Ollama. Click a purple squiggle to see the suggested rewrites. Switching notes turns automatic review off.
 
 ## Run from source
 

@@ -111,11 +111,19 @@ concurrency limitation remains separate from document safe saves.
 
 ## Review and spelling
 
-[Review](../examples/MDEdit%20Guide.md#review) checks visible prose in both editor views. English spelling uses a bundled list of US and British words. The app also detects adjacent identical words separated by a space. It marks up to 512 findings after a pause in typing. Click a marked word or press F7 to open the review menu beside the word.
+[Review](../examples/MDEdit%20Guide.md#review) checks visible prose in both editor views. English spelling uses the standard US and British ESDB lists and CSpell software terms. The app also detects adjacent identical words separated by a space. It marks up to 512 findings after a pause in typing. Click a marked word or press F7 to open the review menu beside the word.
 
-The spelling check skips contractions, non-ASCII words, and many identifiers. Alternatives cover a single letter change, insertion, deletion, or transposition. A spelling mark can have no close match. If the editor cannot preserve formatting, edit the passage manually.
+The spelling check skips contractions, non-ASCII words, and many identifiers. The editor searches for one letter change, insertion, deletion, or adjacent transposition. For words of five or more letters, it tries up to two edits. It ranks up to three matches using the kind of edit, QWERTY key proximity, and written word frequency. A spelling mark can have no close match. If the editor cannot preserve formatting, edit the passage manually.
 
-The app saves the switches and up to 1,024 personal words in `spelling.json` in the app preferences. The browser uses IndexedDB for the current origin. Failed saves can be retried from Review. When storage is unavailable, switch changes apply to the current run. No review data goes in the Markdown. The app makes no requests to a co-editor service.
+The app saves the switches and up to 1,024 personal words in `spelling.json` in the app preferences. The browser uses IndexedDB for the current origin. Failed saves can be retried from Review. When storage is unavailable, switch changes apply to the current run. No review data goes in the Markdown. Use **Settings → Writing checks** to filter or remove learned words. Capitalization, repeated punctuation, and extra spaces are off by default.
+
+### Local rewrites (desktop only)
+
+In formatted view, **Rewrite** appears for a selection of up to 256 UTF-8 bytes within one continuous run of prose. Choosing a style sends that selection to `gemma3:4b` at `http://127.0.0.1:11434/api/chat`. MDEdit uses the running Ollama installation. It never downloads a model or contacts a remote fallback. The WebAssembly editor has no rewrite controls or connection to Ollama.
+
+**Settings → Auto-review this note with Ollama** starts off for each note. Enabling it or editing the note schedules one check after 1.2 seconds of inactivity. The request includes only the visible paragraph at the caret (12 to 4,096 bytes). MDEdit skips code, raw blocks and paragraphs containing inline code. Hidden link destinations and other notes are excluded. Switching notes cancels the request and turns the setting off.
+
+The menu shows up to two alternatives. **Try again** requests a new response for the same passage. **Dismiss** discards the suggestion. Only applying a suggestion changes the document. Editing the document invalidates pending suggestions. Requests time out after 45 seconds.
 
 ## Using the component
 

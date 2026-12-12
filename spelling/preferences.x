@@ -3,6 +3,12 @@ import "file_store" with FileStore, FileOp, FileVersion, FileResult;
 #include "json.x"
 
 enum { MD_WORD_BYTES = 48, MD_PERSONAL_LIMIT = 1024 };
+enum { MD_CAPITAL = 1, MD_PUNCTUATION = 2, MD_SPACES = 4 };
+
+static int rule_bit(Symbol action) =>
+  action == <capital> ? MD_CAPITAL : action == <punct> ? MD_PUNCTUATION :
+  action == <spaces> ? MD_SPACES : 0;
+
 typedef struct MdWord { char text[MD_WORD_BYTES]; } MdWord;
 typedef struct MdSpelling {
   FileStore store; // Borrowed from the app.
@@ -10,6 +16,7 @@ typedef struct MdSpelling {
   FileVersion version;
   Block personal;
   bool spelling_off, repeat_off, retried, unreadable;
+  int checks;
   Symbol pending;
   MdWord word;
   bool off;
@@ -50,12 +57,14 @@ void md_keep_word(Block list, MdWord word) {
   words[i] = word;
 }
 
-static bool decode_words(String json, Block list, bool &spelling_off, bool &repeat_off) {
+static bool decode_words(String json, Block list, MdSpelling &s) {
   try {
     Map root = Json.parse(json).map();
     if (root["version"].int() != 1 || strcmp(root["language"].str(), "en")) return false;
     int spelling = root["spelling"].int(), repeats = root["repeats"].int();
     if ((spelling & ~1) || (repeats & ~1)) return false;
+    int checks = root.contains("checks") ? root["checks"].int() : 0;
+    if (checks < 0 || checks > (MD_CAPITAL | MD_PUNCTUATION | MD_SPACES)) return false;
     Array words = root["en"].array();
     if (words.len() > MD_PERSONAL_LIMIT) return false;
     for (int i = 0; i < words.len(); i++) {
@@ -66,8 +75,9 @@ static bool decode_words(String json, Block list, bool &spelling_off, bool &repe
       strcpy(word.text, text);
       md_keep_word(list, word);
     }
-    spelling_off = !spelling;
-    repeat_off = !repeats;
+    s.checks = checks;
+    s.spelling_off = !spelling;
+    s.repeat_off = !repeats;
     return true;
   }
   catch %(*): { return false; }
@@ -81,6 +91,7 @@ static String encode_words(MdSpelling &s) {
   }
   Map root = {"version": 1, "language": "en", "en": list,
               "spelling": s.spelling_off ? 0 : 1, "repeats": s.repeat_off ? 0 : 1};
+  if (s.checks) root["checks"] = s.checks;
   return ((Var)root).json();
 }
 
@@ -90,6 +101,8 @@ void MdSpelling.read(MdSpelling &s, FileStore store) {
 }
 
 static void MdSpelling.write(MdSpelling &s) {
+  int bit = rule_bit(s.pending);
+  if (bit) s.checks = s.off ? s.checks & ~bit : s.checks | bit;
   if (s.pending == <spell>) s.spelling_off = s.off;
   if (s.pending == <repeats>) s.repeat_off = s.off;
   if (s.pending == <learn>) {
@@ -119,7 +132,8 @@ void MdSpelling.change(MdSpelling &s, Symbol action, MdWord word) {
   if (s.pending) return;
   s.pending = action;
   s.word = word;
-  s.off = action == <spell> ? !s.spelling_off : !s.repeat_off;
+  s.off = action == <spell> ? !s.spelling_off : action == <repeats> ? !s.repeat_off :
+    (s.checks & rule_bit(action)) != 0;
   s.write();
 }
 
@@ -131,10 +145,13 @@ bool MdSpelling.poll(MdSpelling &s) {
     const FileResult *result = op.result();
     if (result.kind == <read>) {
       Block list = Block.new(sizeof(MdWord));
-      if (result.status == <not-found>) s.spelling_off = s.repeat_off = false;
+      if (result.status == <not-found>) {
+        s.spelling_off = s.repeat_off = false;
+        s.checks = 0;
+      }
       else if (result.status != <ok> || memchr(result.bytes, 0, result.length) ||
         !decode_words(String.new_len((const char *)result.bytes, result.length),
-                      list, s.spelling_off, s.repeat_off)) {
+                      list, s)) {
         list.free();
         s.unreadable = true;
         break;

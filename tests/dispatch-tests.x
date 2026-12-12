@@ -15,9 +15,12 @@ typedef struct DispatchChecks {
 } DispatchChecks;
 int main(void) {
   DispatchChecks checks = {0};
+  spelling_quality(checks);
+  writing_rules(checks);
   review_case(checks);
   review_pointer_case(checks);
   coedit_case(checks);
+  inline_review_case(checks);
   review_lifecycle(checks);
   block_menu_case(checks);
   component_options(checks);
@@ -1839,6 +1842,68 @@ static void saved_state_case(DispatchChecks &checks) {
   close_fixture(fixture);
 }
 
+static void spelling_quality(DispatchChecks &checks) {
+  const char *valid[] = {
+    "metadata", "runtime", "codebase", "autocomplete", "tooltip", "browser", "markdown",
+    "checkbox", "offline", "mdedit", "wasm", "friday", "gray", "grey", "colour", "color",
+    "organize", "organise", "dictionary", "suggestions", "language", "spelling", "receive"
+  };
+  for (int i = 0; i < sizeof valid / sizeof *valid; i++)
+    checks.expect(String.new(valid[i]), md_english_contains(valid[i]));
+  const char *cases[][2] = {
+    {"teh","the"}, {"recieve","receive"}, {"freind","friend"}, {"adress","address"},
+    {"necesary","necessary"}, {"definitly","definitely"}, {"seperate","separate"},
+    {"tomorow","tomorrow"}, {"writen","written"}, {"sendng","sending"}, {"chagnes","changes"},
+    {"sugestions","suggestions"}, {"dictionry","dictionary"}, {"broswer","browser"},
+    {"speling","spelling"}, {"untill","until"}, {"wierd","weird"}, {"mispell","misspell"},
+    {"langauge","language"}, {"acomodate","accommodate"}, {"neccessery","necessary"},
+    {"enviroment","environment"}, {"reccomend","recommend"}, {"comunicate","communicate"},
+    {"imediatly","immediately"}, {"occured","occurred"}, {"tommorow","tomorrow"},
+    {"sucessfull","successful"}, {"independant","independent"}, {"proffesional","professional"},
+    {"recieved","received"}, {"availible","available"}, {"fuction","function"},
+    {"thabk","thank"}, {"gpod","good"}, {"mssage","message"}, {"wrld","world"},
+    {"quikc","quick"}, {"mesage","message"}, {"autocomplte","autocomplete"},
+    {"metadta","metadata"}, {"toltipp","tooltip"}, {"spelk","spell"}, {"wrold","world"},
+    {"definately","definitely"}, {"tge","the"}, {"acommodte","accommodate"}
+  };
+  const char *out[3];
+  for (int i = 0; i < sizeof cases / sizeof *cases; i++) {
+    const char *typo = cases[i][0];
+    int n = md_english_suggest(typo, out);
+    checks.expect(String.new(typo), !md_english_contains(typo) && n > 0 && n <= 3 &&
+      !strcmp(out[0], cases[i][1]));
+  }
+  checks.expect("no-distant-guesses", !md_english_suggest("zzyxxwq", out));
+}
+
+static void writing_rules(DispatchChecks &checks) {
+  Fixture fixture = make_fixture("hello  world!!\n\n`code  sample!!`\n\nWait...\n\nhttps://example.com/path??");
+  defer close_fixture(fixture);
+  MdEditor e = fixture.app.editor;
+  MdProof *p = &fixture.app.proof;
+  p.due = 0;
+  frame(fixture);
+  checks.expect("writing-opt-in", !e.review_count());
+  p.settings.spelling_off = p.settings.repeat_off = true;
+  p.settings.checks = MD_CAPITAL | MD_PUNCTUATION | MD_SPACES;
+  p.started = false;
+  frame(fixture);
+  e.select(0,0);
+  Symbol kinds[] = {<capital>, <spaces>, <punct>};
+  for (int i = 0; i < 3; i++) {
+    p.due = 0;
+    frame(fixture);
+    checks.expect("writing-prose", e.review_count() == 3-i && e.review_mark(1).kind == kinds[i]);
+    key(fixture, CUI_KEY_F7, 0);
+    key(fixture, CUI_KEY_ENTER, 0);
+    frame(fixture);
+  }
+  checks.expect("writing-replace", !strncmp(fixture.app.file.text.buffer, "Hello world!", 12));
+  key(fixture, CUI_KEY_Z, CUI_MOD_PRIMARY);
+  frame(fixture);
+  checks.expect("writing-undo", !strncmp(fixture.app.file.text.buffer, "Hello world!!", 13));
+}
+
 static void review_case(DispatchChecks &checks) {
   Fixture fixture = make_fixture("Read the the **guide** and recieve [teh](https://exampel.org) answer by Friday.\n\n"
     "`speling` https://speling.com sólo café don’t TEST x2c\n\n```\nspeling\n```");
@@ -1996,6 +2061,85 @@ static void coedit_case(DispatchChecks &checks) {
   frame(fixture);
   checks.expect("coedit-replaced", !c.status && !*c.excerpt &&
     !fixture.app.proof.coedit.answer(fixture.app.editor.document, last, "p1", "Now", "Why?", NULL, NULL));
+}
+
+// Exercise the inline workflow with deterministic replies, without a model.
+static String local_reply(Map value) {
+  Map response = {"done": Json.bool(1), "done_reason": "stop",
+                  "message": {"content": ((Var)value).json()}};
+  return ((Var)response).json();
+}
+
+static void inline_review_case(DispatchChecks &checks) {
+  Pool.open();
+  defer Pool.close();
+  Fixture fixture = make_fixture("We are in the process of reviewing the draft.");
+  defer close_fixture(fixture);
+  MdEditor e = fixture.app.editor;
+  MdDocument d = e.document;
+  MdCoedit *c = &fixture.app.proof.coedit;
+  e.select(3, 34);
+  frame(fixture); frame(fixture);
+  if (md_browser()) {
+    MdReviewMenu web = fixture.app.proof.menu(e);
+    checks.expect("web-no-rewrite", !web.selection.action && !e.review.trigger.w);
+    fixture.app.proof.toggle_auto(fixture.ui.time());
+    checks.expect("web-no-auto-review", !fixture.app.proof.automatic && !fixture.app.proof.auto_due);
+    checks.expect("web-no-model-request", !fixture.app.proof.coedit.begin(e, <shorter>, 3, 34) &&
+      !c.job && !c.id && !*c.excerpt);
+    return;
+  }
+  checks.expect("rewrite-selection-button", e.review.trigger.w > 0 && !c.job && !c.id);
+  click(fixture, e.review.trigger);
+  frame(fixture); frame(fixture);
+  MdReviewMenu menu = fixture.app.proof.menu(e);
+  checks.expect("rewrite-six-local-choices", e.review.open && menu.grid && menu.count == 6 &&
+    !c.id && !fixture.app.proof.automatic);
+  key(fixture, CUI_KEY_ESCAPE, 0);
+  frame(fixture); frame(fixture);
+  checks.expect("rewrite-escape", !e.review.open && !c.id && d.anchor == 3 && d.cursor == 34);
+  fixture.app.proof.coedit.request(e, "Shorter");
+  c.mode = <shorter>;
+  Map body = Json.parse(fixture.app.proof.coedit.message()).map();
+  Array messages = body["messages"].array();
+  checks.expect("rewrite-only-selection", messages.len() == 2 &&
+    messages[1].map()["content"].str() == "are in the process of reviewing");
+  String reply = local_reply({"alternatives": ["are reviewing", "are reviewing"]});
+  checks.expect("rewrite-rejected-input", !fixture.app.proof.coedit.receive(d, c.id, "bad") &&
+    !fixture.app.proof.coedit.receive(d, c.id, local_reply({"alternatives": [123]})) &&
+    !fixture.app.proof.coedit.receive(d, c.id + 1, reply));
+  c.mode = <longer>;
+  checks.expect("rewrite-respects-length", fixture.app.proof.coedit.receive(d, c.id, reply) &&
+    c.status == <unchanged> && !c.publish);
+  fixture.app.proof.coedit.request(e, "Shorter");
+  c.mode = <shorter>;
+  fixture.app.proof.rewrite = <waiting>;
+  e.review.open = true;
+  checks.expect("rewrite-distinct", fixture.app.proof.coedit.receive(d, c.id, reply) &&
+    !*c.alternatives[1]);
+  frame(fixture); frame(fixture);
+  checks.expect("rewrite-ready", e.review.open && e.review_mark(e.review.current).kind == <coedit>);
+  key(fixture, CUI_KEY_ENTER, 0);
+  frame(fixture);
+  checks.expect("rewrite-accepted", !strcmp(d.source.text, "We are reviewing the draft.") &&
+    c.status == <accepted>);
+  key(fixture, CUI_KEY_Z, CUI_MOD_PRIMARY);
+  frame(fixture);
+  checks.expect("rewrite-undo", !strcmp(d.source.text, "We are in the process of reviewing the draft."));
+  e.select(0, d.content.length);
+  fixture.app.proof.coedit.request(e, "Inspect");
+  c.mode = <inspect>;
+  checks.expect("rewrite-unmatched-quote", !fixture.app.proof.coedit.receive(d, c.id,
+    local_reply({"quote": "unrelated", "alternatives": ["unwanted"]})));
+  checks.expect("rewrite-phrase", fixture.app.proof.coedit.receive(d, c.id,
+    local_reply({"quote": "We are in the process of reviewing the draft.",
+                 "alternatives": ["We are reviewing the draft."]})) &&
+    !strcmp(c.quote, "in the process of reviewing") && !strcmp(c.alternatives[0], "reviewing"));
+  frame(fixture);
+  checks.expect("rewrite-no-focus-change", !e.review.open && e.review_mark(1).kind == <coedit>);
+  fixture.app.proof.finish(e, fixture.ui, (MdEditorResult){.review_id = 1, .review_action = <dismiss>});
+  frame(fixture);
+  checks.expect("rewrite-dismissed", c.status == <dismissed> && !e.review_count() && !d.history.at);
 }
 
 static void review_lifecycle(DispatchChecks &checks) {

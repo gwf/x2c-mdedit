@@ -107,7 +107,8 @@ module void paint_review(MdEditor e, Ui ui, cui_rect area, MdLine row, float hei
     if (end <= row.start) continue;
     cui_rect box = range_rect(e, area, row, height, start < row.start ? row.start : start,
                               end > row.end ? row.end : end);
-    cui_color ink = md_content_color(e, ui, marks[i].kind == <spelling> ?
+    cui_color ink = marks[i].kind == <coedit> ? md_code_tone(e, ui, MD_TONE_VIOLET) :
+      md_content_color(e, ui, marks[i].kind == <spelling> ?
       CUI_COLOR_DANGER : CUI_COLOR_ACCENT);
     if (e.review.open && e.review.current == i + 1)
       ui.draw_rect(box, (cui_corners){3,3,3,3}, cui_alpha(ink, 0.13f));
@@ -178,11 +179,42 @@ module int review_target(MdEditor e) {
     mark_start(e, e.review_mark(item)) : -1;
 }
 
+// This is an ordinary button, not a popover. Copy, typing and dragging keep
+// their normal behavior until the writer explicitly opens the menu.
+module void draw_selection_action(MdEditor e, Ui ui, const MdReviewMenu *menu,
+                                  MdReviewChoice *choice) {
+  e.review.trigger = (cui_rect){0};
+  MdDocument d = e.document;
+  if (!menu.selection.action || d.anchor == d.cursor || e.source_view || e.read_only ||
+      e.disabled || e.pointer.dragging || e.dialog_open() || e.find_bar.open ||
+      e.block_menu_open || !e.layout.line_count || e.layout.revision != d.revision) return;
+  int end = d.anchor > d.cursor ? d.anchor : d.cursor;
+  MdPosition last = e.layout.positions[md_prev(d.content.text, end)];
+  float x = last.x + last.w - 22, y = e.rect.y + last.y - e.viewport.y;
+  if (y < (e.has_toolbar && e.toolbar_alpha > 0.1f ? e.toolbar_height : 0) ||
+      y + last.h > e.viewport.h - (e.has_status ? 32 : 0)) return;
+  float right = e.layout.lines[last.line].text_right;
+  if (right + 114 < e.viewport.w && right < x + 150) {
+    x = right + 10;
+    y += (last.h - 30) / 2;
+  } else {
+    x = fmaxf(x, 80);
+    y = y + last.h + 40 < e.viewport.h - 32 ? y + last.h + 4 : y - 36;
+  }
+  x = fmaxf(4, fminf(e.viewport.w - 112, x));
+  ui.box (width: fill, height: fill, pad_left: x, pad_top: fmaxf(0, y)) {
+    if (ui.button(menu.selection.label, icon: menu.selection.icon, variant: outline, size: sm))
+      *choice = menu.selection;
+    e.review.trigger = ui.last_rect();
+  }
+}
+
 // CUI places a popover relative to the preceding component. Give the clicked
 // line fragment its own anchor in the editor stack, independent of the toolbar.
 static void review_anchor(MdEditor e, Ui ui) {
   MdReviewMark mark = e.review_mark(e.review.current);
   int at = e.source_view ? e.document.source.cursor : e.document.cursor;
+  if (!mark.kind && !e.source_view && e.document.anchor < at) at = e.document.anchor;
   if (mark.kind) {
     at = e.review.anchor_at;
     if (at < mark_start(e, mark) || at >= mark_end(e, mark)) at = mark_start(e, mark);
@@ -200,10 +232,11 @@ static void review_header(MdEditor e, Ui ui, const MdReviewMenu *menu) {
   int count = e.review_count();
   bool hint = r.hovered > 0 && r.hovered <= menu.count && r.hovered <= 8;
   String title = hint ? menu.choices[r.hovered-1].label : menu.title;
-  ui.row (width: fill, align: center, pad_left: 10, gap: 1) {
+  ui.row (width: fill, align: center, pad_left: 10, gap: menu.wide ? 5 : 1) {
+    if (menu.wide || menu.grid) ui.icon(CUI_ICON_SPARKLES, 14, ui.theme_get().tone_violet);
     ui.text(title, width: fill, font: medium, color: text_secondary,
             size: ui.theme_get().text_sm, nowrap: true);
-    if (count > 1 && !hint) {
+    if (r.current && count > 1 && !hint && !menu.wide) {
       if (md_tool(ui, CUI_ICON_CHEVRON_UP, "Previous suggestion", false, false))
         open_review(e, -1);
       if (md_tool(ui, CUI_ICON_CHEVRON_DOWN, "Next suggestion", false, false))
@@ -213,6 +246,34 @@ static void review_header(MdEditor e, Ui ui, const MdReviewMenu *menu) {
   }
 }
 
+// Keep both replacements readable before the writer commits to either one.
+static bool wrapped_choices(MdEditor e, Ui ui, const MdReviewMenu *menu, MdReviewChoice *choice) {
+  if (!menu.wide || !menu.count || menu.choices[0].action != <apply>) return false;
+  float available = fminf(308, ui.viewport_size().x - 16) - 84;
+  int count = 0;
+  bool wrap = false;
+  while (count < menu.count && count < 8 && menu.choices[count].action == <apply>) {
+    String label = menu.choices[count++].label;
+    if (ui.measure_text(CUI_FONT_MEDIUM, 14, label, label.len()).width > available) wrap = true;
+  }
+  if (!wrap) return false;
+  float limit = fmaxf(64, fminf(260, ui.viewport_size().y - 136));
+  ui.column (id: "alternatives", width: fill, max_height: limit, gap: 4, scroll_y: true) {
+    for (int i = 0; i < count; i++) {
+      cui_push_id_int(ui, i);
+      cui_card_opts card = {.id = "replacement", .width = CUI_FILL, .pad = 10,
+                            .hoverable = !e.read_only, .muted = true};
+      bool pressed = cui_card_begin(ui, &card);
+      ui.text(menu.choices[i].label, width: fill, font: i ? CUI_FONT_BODY : CUI_FONT_MEDIUM);
+      cui_card_end(ui);
+      if (!i) e.review.first_choice = ui.get_rect(ui.make_id("replacement"));
+      cui_pop_id(ui);
+      if (!e.read_only && (pressed || (!i && e.review.accept))) *choice = menu.choices[i];
+    }
+  }
+  return true;
+}
+
 static void review_choices(MdEditor e, Ui ui, const MdReviewMenu *menu, MdReviewChoice *choice) {
   MdReview *r = &e.review;
   bool icons = false;
@@ -220,10 +281,21 @@ static void review_choices(MdEditor e, Ui ui, const MdReviewMenu *menu, MdReview
   if (menu.detail) ui.box (width: fill, pad_left: 10, pad_right: 10, pad_bottom: 6) {
     ui.text(menu.detail, width: fill, color: text_secondary, size: ui.theme_get().text_sm);
   }
+  if (menu.grid) {
+    for (int row = 0; row < menu.count && row < 8; row += 3)
+      ui.row (width: fill, gap: 4, pad: 2) {
+        for (int i = row; i < row + 3 && i < menu.count && i < 8; i++)
+          if (ui.button(menu.choices[i].label, width: fill, variant: secondary, size: sm))
+            *choice = menu.choices[i];
+      }
+    return;
+  }
+  bool wrapped = wrapped_choices(e, ui, menu, choice);
   for (int i = 0; i < menu.count && i < 8; i++) {
     const MdReviewChoice *option = &menu.choices[i];
-    if (option.icon) { icons = true; continue; }
+    if (option.icon || option.footer) { icons = true; continue; }
     bool apply = option.action == <apply>;
+    if (wrapped && apply) continue;
     if (i && !apply && menu.choices[i-1].action == <apply>) ui.separator();
     cui_push_id_int(ui, i);
     bool pressed = ui.menu_item(option.label, shortcut: !i && apply ? "Enter" : NULL,
@@ -237,6 +309,11 @@ static void review_choices(MdEditor e, Ui ui, const MdReviewMenu *menu, MdReview
     ui.row (width: fill, align: center, pad_top: 3, pad_left: 3, pad_right: 3, gap: 4) {
       for (int i = 0; i < menu.count && i < 8; i++) {
         const MdReviewChoice *option = &menu.choices[i];
+        if (option.footer) {
+          if (i && menu.choices[i-1].footer) ui.spacer();
+          if (ui.button(option.label, icon: option.icon, variant: ghost, size: sm)) *choice = *option;
+          continue;
+        }
         if (!option.icon) continue;
         if (option.toggle && i && !menu.choices[i-1].toggle) {
           ui.spacer();
@@ -258,12 +335,14 @@ static void review_choices(MdEditor e, Ui ui, const MdReviewMenu *menu, MdReview
 
 module void draw_review(MdEditor e, Ui ui, const MdReviewMenu *menu, MdReviewChoice *choice) {
   MdReview *r = &e.review;
+  r.trigger = (cui_rect){0};
   if (!r.open || !menu) {
     ui.popover_close("review-menu");
   } else {
     review_anchor(e, ui);
     if (!r.presented) ui.popover_open("review-menu");
-    ui.popover ("review-menu", placement: bottom_start, width: 220, pad: 6, gap: 2) {
+    float width = menu.wide || menu.grid ? fminf(308, ui.viewport_size().x - 16) : 220;
+    ui.popover ("review-menu", placement: bottom_start, width: width, pad: 6, gap: 2) {
       if (menu.title && menu.item == r.current) {
         review_header(e, ui, menu);
         if (menu.item == r.current) review_choices(e, ui, menu, choice);

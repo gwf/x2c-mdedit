@@ -93,13 +93,15 @@ typedef struct MdReviewChoice {
   Symbol action;
   MdReviewEdit edit; // Only for <apply>. Borrowed during draw.
   String icon; // Optional footer command. The label doubles as hover help.
-  bool toggle, selected;
+  bool toggle, selected, footer;
 } MdReviewChoice;
 
 typedef struct MdReviewMenu {
   String title, detail;
   int item, count;
   MdReviewChoice choices[8];
+  MdReviewChoice selection; // Optional action beside selected prose.
+  bool grid, wide;
 } MdReviewMenu;
 
 typedef struct MdReview {
@@ -108,8 +110,15 @@ typedef struct MdReview {
   int current; // One-based. Zero means no active mark.
   bool open, presented, reveal, accept;
   int anchor_at, hovered;
-  cui_rect panel, first_choice;
+  cui_rect panel, first_choice, trigger;
 } MdReview;
+
+// Borrowed for one draw. A detail view replaces the main settings list.
+typedef struct MdSettingsSection {
+  void (*draw)(Ui, void *);
+  void *user;
+  bool detail;
+} MdSettingsSection;
 
 typedef struct MdEditorOptions {
   String label, hint, error, placeholder;
@@ -119,6 +128,7 @@ typedef struct MdEditorOptions {
   bool read_only, disabled, compact, toolbar, status_bar;
   bool saved;            // supplied by the host; never inferred by the editor
   const MdPresetCatalog *presets; // optional host-owned catalog, borrowed during draw
+  MdSettingsSection settings_section;
   const MdFileMenu *file_menu; // NULL uses the default Clear menu
   bool ui_theme_control; // parent handles result.ui_theme (<light> or <dark>)
   String file_name, status_text; // Optional host text, borrowed during draw.
@@ -264,6 +274,7 @@ typedef struct MdEditor {
   float document_top, document_bottom, toolbar_alpha;
   int toolbar_height;
   bool has_toolbar, has_status, narrow_toolbar;
+  MdSettingsSection settings_section;
   const MdFileMenu *file_menu;
   bool file_menu_open, ui_theme_control, sidebar_toggle, sidebar_toggled;
   Symbol file_action, ui_theme;
@@ -369,6 +380,8 @@ MdEditorResult MdEditor.draw(MdEditor e, Ui ui, String id, char *buffer,
       else ui.id ("toolbar") draw_link_popover(e, ui);
       if (e.review.open || e.review.presented)
         draw_review(e, ui, options.review_menu, &choice);
+      else if (e.review_enabled)
+        draw_selection_action(e, ui, options.review_menu, &choice);
       if (choice.action) review_kind = e.review_mark(e.review.current).kind;
       if (choice.action == <apply> && !options.review_edit) {
         outcome = editor_is_editable(e) && !e.buffer.unloaded ?
@@ -411,6 +424,7 @@ MdEditorResult MdEditor.draw(MdEditor e, Ui ui, String id, char *buffer,
     if (e.focus) ui.request_wakeup(0.5f);
   }
 
+  e.settings_section = (MdSettingsSection){0};
   MdEditorResult result = MdEditor.draw_result(e, changed);
   if (options.review_edit || choice.action) {
     result.review_action = choice.action;
@@ -430,6 +444,7 @@ static void MdEditor.configure_frame(MdEditor e, Ui ui, String id,
   e.placeholder = options.placeholder;
   e.has_toolbar = options.toolbar;
   e.has_status = options.status_bar;
+  e.settings_section = options.settings_section;
   e.file_menu = options.file_menu;
   e.ui_theme_control = options.ui_theme_control;
   e.sidebar_toggle = options.sidebar_toggle;
@@ -1424,6 +1439,8 @@ bool MdEditor.event(MdEditor e, Ui ui, const cui_input_event *event) {
   if (e.block_menu_open || e.file_menu_open) return false;
   if (e.edit_menu && e.edit_menu.presenting() && event.kind == CUI_INPUT_MOUSE_BUTTON)
     return false;
+  if (e.review_enabled && !e.review.open && event.kind == CUI_INPUT_MOUSE_BUTTON &&
+      !e.pointer.dragging && point_in_rect(ui.mouse_pos(), e.review.trigger)) return false;
   if (e.review_enabled && !e.link_dialog.open && !e.find_bar.open &&
       (e.review.open || e.input_owned) && review_key(e, ui, event)) return true;
   if (e.review.open) {

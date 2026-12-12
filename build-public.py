@@ -30,7 +30,7 @@ INCLUDE = Path(os.environ.get('CUI_INCLUDE', DEFAULT_INCLUDE)).resolve()
 BUILD = ROOT / 'builds'
 FILE_STORE_PACKAGES = Path(os.environ.get('FILE_STORE_PACKAGES', PACKAGES)).resolve()
 FILE_STORE = FILE_STORE_PACKAGES / 'file_store'
-COMMON = ['app.x', 'app-review.x', 'coedit.x', 'spelling/preferences.x', 'spelling/english.c',
+COMMON = ['app.x', 'app-review.x', 'coedit.x', 'ollama.c', 'spelling/preferences.x', 'spelling/english.c',
           'notes-pane.x', 'document.x', 'sessions.x', 'session-storage.c',
           'document-platform.c', 'native-diagnostics.c', 'style-config.x', 'style-storage.c']
 MAIN = ['main.x', *COMMON, 'tests/tests.x', 'tests/model-tests.x', 'tests/source-model-tests.x',
@@ -88,10 +88,12 @@ def english_data(directory):
     lines = ['static const char words[] =']
     with gzip.open(data, 'rt', encoding='ascii') as source:
         for i, line in enumerate(source):
-            level, word = line.split()
+            frequency, word = line.split()
+            if not re.fullmatch('[a-z]{1,47}', word) or not 1 <= int(frequency) <= 127:
+                sys.exit(f'Invalid dictionary entry at line {i + 1}')
             if i % 16 == 0:
                 offsets.append(str(offset))
-            lines.append(f'"\\{int(level):03o}{word}\\0"')
+            lines.append(f'"\\{int(frequency):03o}{word}\\0"')
             offset += len(word) + 2
     lines.append(';\nstatic const unsigned offsets[] = {' + ','.join(offsets) + '};')
     output.write_text('\n'.join(lines) + '\n')

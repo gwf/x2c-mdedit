@@ -1,6 +1,6 @@
 import "x2cui" with App, Ui, Offscreen, TextField, AppExit, AppExitRequest, AppExitSupport, AppMenu;
 import "file_store" with FileStore, FileStoreOptions, FileOp, FileResult, FileVersion;
-import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdReviewMenu, MdInput, MdFileMenu, MdHeading,
+import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdReviewMenu, MdInput, MdFileMenu, MdSettingsSection, MdHeading,
   MD_SOURCE_CAP, MD_FULL_BLEED, MdAppearance, MdAppearancePreset, MdPresetCatalog,
   MdPresetRequest, MD_PRESET_NAME_SIZE, MD_PRESET_NONE, MD_PRESET_SELECT,
   MD_PRESET_SAVE, MD_PRESET_RENAME, MD_PRESET_DELETE;
@@ -41,6 +41,8 @@ class MdApp struct {
   MdEditorResult result;
   MdEditorOptions options;
   MdProof proof;
+  bool writing_settings;
+  TextField word_filter;
   MdStyleConfig styles;
   MdPresetCatalog catalog;
   FileStore style_store;
@@ -111,7 +113,9 @@ void MdApp.close(MdApp state) {
   state.example_store.close();
   state.free_seed_jobs();
   if (state.styles.items) state.styles.items.free();
+  state.proof.coedit.retire();
   state.proof.settings.close();
+  if (state.word_filter) { xfree(state.word_filter.buffer); xfree(state.word_filter); }
   state.style_operation.close();
   state.style_version.close();
   state.style_store.close();
@@ -1344,6 +1348,10 @@ String MdApp.footer_status(MdApp state, double now) {
   if (file.status_kind == <warning>) return String.new(file.status);
   if (state.style_warning)
     return "Styles could not be loaded. Saving a style replaces the unreadable catalog.";
+  if (state.proof.automatic && state.proof.coedit.mode == <inspect>) {
+    if (state.proof.coedit.job) return "Reviewing locally…";
+    if (state.proof.coedit.status == <offline>) return "Ollama unavailable";
+  }
   if (file.dirty()) return "Modified";
   if (file.status_kind == <notice> && now < state.notice_until)
     return String.new(file.status);
@@ -1666,17 +1674,94 @@ static void MdApp.draw_sidebar_body(MdApp state, Ui ui, bool disabled) {
   }
 }
 
+static void writing_section(Ui ui, void *data) {
+  MdApp state = data;
+  MdProof *p = &state.proof;
+  if (!state.writing_settings) {
+    if (!md_browser() && ui.menu_item("Auto-review this note with Ollama", icon: sparkles, checked: p.automatic)) {
+      state.proof.toggle_auto(ui.time());
+      ui.request_redraw();
+    }
+    if (ui.button("Writing checks", icon_right: chevron_right, width: fill, variant: ghost, size: sm)) {
+      state.writing_settings = true;
+      if (!state.word_filter) state.word_filter = TextField.new(MD_WORD_BYTES);
+      state.word_filter.set("");
+      ui.request_redraw();
+    }
+    return;
+  }
+
+  if (ui.button("Writing checks", icon: chevron_left, variant: ghost, size: sm)) {
+    state.writing_settings = false;
+    ui.request_redraw();
+  }
+  MdSpelling *s = &p.settings;
+  bool busy = s.op || s.pending;
+  Symbol action = 0;
+  MdWord word = {0};
+  ui.column (width: fill, pad_x: 8, gap: 6) {
+    bool spelling = !s.spelling_off, repeats = !s.repeat_off;
+    bool caps = s.checks & MD_CAPITAL, punctuation = s.checks & MD_PUNCTUATION;
+    bool spaces = s.checks & MD_SPACES;
+    ui.disabled (busy) {
+      if (ui.checkbox("English spelling", spelling)) action = <spell>;
+      if (ui.checkbox("Repeated words", repeats)) action = <repeats>;
+      if (ui.checkbox("Capitalization", caps)) action = <capital>;
+      if (ui.checkbox("Repeated punctuation", punctuation)) action = <punct>;
+      if (ui.checkbox("Extra spaces", spaces)) action = <spaces>;
+    }
+    ui.separator();
+    ui.text("Personal dictionary", size: ui.theme_get().text_sm, font: medium);
+    if (s.pending && !s.op) {
+      if (ui.button("Unsaved preferences · Retry", variant: ghost, size: sm)) action = <retry>;
+    } else if (s.unreadable || !s.store)
+      ui.text("Preferences unavailable", color: text_secondary);
+    else if (!s.personal || !s.personal.length)
+      ui.text("Add words from a spelling suggestion.", width: fill, color: text_secondary,
+              size: ui.theme_get().text_sm);
+    else {
+      ui.input("filter-words", state.word_filter, width: fill, clearable: true, size: sm,
+               placeholder: "Filter words");
+      const char *filter = state.word_filter.buffer;
+      MdWord lower = lower_word(filter, strlen(filter));
+      ui.scroll (id: "personal-words", width: fill, height: 112, gap: 1) {
+        const MdWord *words = s.personal.bytes;
+        int shown = 0;
+        for (int i = 0; i < s.personal.length; i++) {
+          if (!strstr(words[i].text, lower.text)) continue;
+          shown++;
+          ui.id (String.new(words[i].text)) ui.row (width: fill, align: center) {
+            ui.text(String.new(words[i].text), width: fill, nowrap: true);
+            if (ui.button("Remove", size: sm, variant: ghost, disabled: busy)) {
+              action = <forget>;
+              word = words[i];
+            }
+          }
+        }
+        if (!shown) ui.text("No matching words", color: text_secondary);
+      }
+    }
+  }
+  if (action) {
+    state.proof.settings.change(action, word);
+    p.started = false;
+    ui.request_redraw();
+  }
+}
+
 static void MdApp.draw_notes(MdApp state, Ui ui) {
   TextField markdown = state.file.text;
   // File commands live in the sidebar, so the editor shows no File menu.
   MdFileMenu menu = {NULL, 0};
   state.options.file_menu = &menu;
+  if (!state.editor.appearance_open) state.writing_settings = false;
+  state.options.settings_section = (MdSettingsSection){writing_section, state, state.writing_settings};
   state.options.sidebar_toggle = !state.notes.open;
   bool disabled = state.options.disabled;
   state.options.disabled = disabled || state.session_action != 0;
   bool settings_open = state.editor.appearance_open;
   unsigned revision = state.editor.document.revision;
-  state.proof.tick(state.editor, ui, ui.time());
+  state.proof.tick(state.editor, ui, ui.time(), state.options.disabled);
   MdReviewMenu review = state.proof.menu(state.editor);
   state.options.review_menu = &review;
   state.editor.edit_menu = state.menu;
@@ -1691,6 +1776,7 @@ static void MdApp.draw_notes(MdApp state, Ui ui) {
     state.restore_scroll = 0;
   }
   state.options.file_menu = NULL;
+  state.options.settings_section = (MdSettingsSection){0};
   state.options.disabled = disabled;
   if (settings_open != state.editor.appearance_open)
     md_native_action(state.editor.appearance_open ? "settings.open" : "settings.close");

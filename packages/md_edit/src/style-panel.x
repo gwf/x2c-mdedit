@@ -432,7 +432,16 @@ static void draw_view_toggles(MdEditor e, Ui ui) {
 }
 
 static void draw_settings_items(MdEditor e, Ui ui) {
+  MdSettingsSection section = e.settings_section;
+  if (section.draw && section.detail) {
+    section.draw(ui, section.user);
+    return;
+  }
   draw_view_toggles(e, ui);
+  if (section.draw) {
+    section.draw(ui, section.user);
+    ui.menu_separator();
+  }
   ui.menu_label("Markdown Theme");
   ui.disabled (e.source_view) {
     if (e.presets.catalog) draw_preset_items(e, ui);
