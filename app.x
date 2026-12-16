@@ -4,6 +4,7 @@ import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdReviewMenu, M
   MD_SOURCE_CAP, MD_FULL_BLEED, MdAppearance, MdAppearancePreset, MdPresetCatalog,
   MdPresetRequest, MD_PRESET_NAME_SIZE, MD_PRESET_NONE, MD_PRESET_SELECT,
   MD_PRESET_SAVE, MD_PRESET_RENAME, MD_PRESET_DELETE;
+#include "packages/md_edit/src/style-fonts.h"
 #include "path.x"
 #include "document.x"
 #include "notes-pane.x"
@@ -1080,9 +1081,17 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
   state.notes.modified_last = (cui_rect){0};
   ui.disabled (disabled)
   ui.column (id: "modified-file-list", width: fill, pad: MD_NAV_PAD, gap: 0) {
+    MdNotes pane = state.notes;
     if (active_dirty && !state.active_session) {
       String label = String.new(state.file.name ? state.file.name : "Untitled") + "  •";
-      ui.tree (label, NULL, leaf: true, icon: CUI_ICON_FILE_TEXT, selected: true) { }
+      cui_id id = ui.make_id("current-draft");
+      bool selected = pane.mark_row(id, true, false);
+      ui.item (row, selected: selected) {
+        pane.label(ui, label, CUI_ICON_FILE_TEXT, true, false, false, selected ? ui.theme_get().control_sm + 4 : 8);
+        if (row.clicked) pane.requested = id;
+        if (selected) ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4)
+          if (pane.row_tool(ui, CUI_ICON_X, "Close note", false, false)) state.command(<close>);
+      }
       state.notes.modified_last = ui.last_rect();
     }
     for (MdSession slot = state.sessions; slot; slot = slot.next) {
@@ -1093,17 +1102,18 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
       const char *location = active ? state.file.location : slot.location;
       String label = String.new(slot.damaged ? "Unreadable draft" : (name ? name : "Untitled")) + "  •";
       ui.id (String.new(slot.id)) {
-        MdNotes pane = state.notes;
-        cui_rect rect = ui.get_rect(ui.make_id("modified-row"));
+        cui_id id = ui.make_id("modified-row");
+        cui_rect rect = ui.get_rect(id);
         bool hovered = md_hovered(ui, rect);
-        bool tools = hovered || pane.ios;
+        bool tools = pane.mark_row(id, active, false);
         if (location && hovered) pane.set_hint(String.new(location));
         ui.box (id: "modified-row", width: fill)
-        ui.item (row, selected: active) {
-          md_sidebar_label(ui, label, CUI_ICON_FILE_TEXT, active,
-            hovered && !active && !row.hovered, false, tools ? 3 * ui.theme_get().control_sm + 4 : 8);
+        ui.item (row, selected: tools) {
+          pane.label(ui, label, CUI_ICON_FILE_TEXT, active,
+            false, false, tools ? 3 * ui.theme_get().control_sm + 4 : 8);
           pane.modified_last = rect;
           if (row.clicked) {
+            pane.requested = id;
             if (!active) state.session_target(<open>, NULL, NULL, slot);
           }
           if (tools)
@@ -1212,6 +1222,8 @@ static void MdApp.finish_visit(MdApp state) {
   }
   pane.clear_document_pin();
   pane.view = visit.view;
+  pane.follow_document = true;
+  pane.target = 0;
   if (visit.view == MD_VIEW_PIN_DOCUMENT && visit.pin_base && visit.name) {
     pane.pin_document_folder = strdup(visit.pin_base);
     pane.pin_document_name = strdup(visit.name);
@@ -1298,6 +1310,7 @@ void MdApp.draw(MdApp state, Ui ui) {
   state.options.file_name = state.file.name ? String.new(state.file.name) : "Untitled";
   state.options.status_text = state.footer_status(now);
   if (state.notice_until > now) ui.request_wakeup(state.notice_until - now);
+  if (opening || replaced) state.notes.follow_document = true;
   bool navigation = state.notes.open;
   if (navigation && !state.notes.library.root) MdApp.set_notes_root(state);
   state.notes.tick();
@@ -1540,6 +1553,9 @@ static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
   }
   if (pane.view == MD_VIEW_MODIFIED && !modified) pane.view = MD_VIEW_NOTES;
   pane.hint[0] = 0;
+  pane.requested = pane.document_row = pane.collection_row = pane.fallback_row = 0;
+  pane.target_drawn = false;
+  pane.open_font = md_style_font_faces(ui, &state.editor.fonts, md_style_font_index("public-sans")).strong;
   pane.path_control = pane.new_control = pane.bookmark_control =
     pane.trash_control = pane.restore_control = (cui_rect){0};
   ui.id ("notes-rail")
@@ -1571,6 +1587,7 @@ static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
     }
     pane.header_rect = ui.get_rect(ui.make_id("rail-toolbar"));
     MdApp.draw_rail_sections(state, ui, height, modified, disabled || busy);
+    pane.finish_selection(ui);
     String hint = String.new(pane.hint);
     if (!hint.len()) {
       cui_rect rail = ui.get_rect(ui.make_id("rail-toolbar"));
@@ -1609,14 +1626,15 @@ static void MdApp.draw_collections(MdApp state, Ui ui, bool modified, bool disab
           ui.id (labels[i])
           ui.disabled (inactive) {
             cui_rect rect = ui.get_rect(ui.make_id("collection-row"));
-            bool hovered = md_hovered(ui, viewport) && md_hovered(ui, rect);
-            bool selected = pane.view == i;
+            cui_id id = ui.make_id("collection-target");
+            bool selected = pane.mark_row(id, false, pane.view == i);
             ui.box (id: "collection-row", width: fill, opacity: inactive ? .48f : 1)
             ui.item (row, selected: selected) {
-              md_sidebar_label(ui, labels[i], icons[i], selected,
-                hovered && !selected && !row.hovered, false, hovered && i == MD_VIEW_NOTES ? 34 : 8);
+              pane.label(ui, labels[i], icons[i], false, pane.view == i, false,
+                selected && i == MD_VIEW_NOTES ? ui.theme_get().control_sm + 4 : 8);
               if (row.clicked) {
                 if (pane.view != i) MdApp.stop_naming(state);
+                pane.requested = id;
                 pane.view = i;
                 if (i == MD_VIEW_NOTES) {
                   if (!pane.at_base()) MdApp.stop_naming(state);
@@ -1625,7 +1643,7 @@ static void MdApp.draw_collections(MdApp state, Ui ui, bool modified, bool disab
                 ui.request_redraw();
               }
               pane.view_controls[i] = rect;
-              if (i == MD_VIEW_NOTES && (hovered || state.notes.ios))
+              if (i == MD_VIEW_NOTES && selected)
                 ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
                   bool unavailable = !pane.library.root || (pane.at_base() &&
                     pane.view == MD_VIEW_NOTES && pane.library.root.error);
@@ -1665,12 +1683,14 @@ static void MdApp.draw_outline(MdApp state, Ui ui, bool disabled) {
             ui.id (%"heading-$i")
             ui.box (width: fill, height: CUI_PX(ui.theme_get().control_sm),
                 pad_left: MD_NAV_PAD, pad_right: MD_NAV_PAD, clip: true) {
-              ui.item (row) {
+              cui_id id = ui.make_id("heading-target");
+              bool selected = pane.mark_row(id, false, false);
+              ui.item (row, selected: selected) {
                 ui.row (width: fill, height: CUI_PX(ui.theme_get().control_sm),
                     pad_left: MD_NOTES_INDENT * (1 + entry.level), pad_right: 8, align: center)
                   ui.box (id: "outline-row", width: fill)
                     ui.text(title, width: fill, nowrap: true, color: text_muted);
-                if (row.clicked) state.editor.scroll_to_heading(entry.start);
+                if (row.clicked) { pane.requested = id; state.editor.scroll_to_heading(entry.start); }
               }
               if (!i) pane.outline_row = ui.get_rect(ui.make_id("outline-row"));
             }
@@ -1689,14 +1709,16 @@ static void MdApp.draw_trash(MdApp state, Ui ui, bool disabled) {
     if (!pane.trash.entries) ui.muted("Trash is empty.");
     for (MdSession item = pane.trash.entries; item; item = item.next) {
       ui.id (String.new(item.id)) {
-        cui_rect rect = ui.get_rect(ui.make_id("trash-row"));
+        cui_id id = ui.make_id("trash-row");
+        cui_rect rect = ui.get_rect(id);
         bool hovered = md_hovered(ui, rect);
-        bool tools = hovered || pane.ios;
+        bool tools = pane.mark_row(id, false, false);
         if (hovered) pane.set_hint(String.new(item.location));
         ui.box (id: "trash-row", width: fill)
-        ui.item (row) {
-          md_sidebar_label(ui, String.new(item.name), CUI_ICON_FILE_TEXT,
-            false, hovered && !row.hovered, false, tools ? 34 : 8);
+        ui.item (row, selected: tools) {
+          if (row.clicked) pane.requested = id;
+          pane.label(ui, String.new(item.name), CUI_ICON_FILE_TEXT,
+            false, false, false, tools ? ui.theme_get().control_sm + 4 : 8);
           pane.first_note = rect;
           if (tools) ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
             if (pane.row_tool(ui, CUI_ICON_ROTATE_CCW, "Restore note", false, false)) {
@@ -1730,7 +1752,18 @@ static void MdApp.draw_sidebar_body(MdApp state, Ui ui, bool disabled) {
   ui.column (width: fill, height: fill, gap: 0) {
     if (folder && (view != MD_VIEW_NOTES || !pane.at_base()))
       pane.draw_breadcrumb(ui, disabled);
-    else if (view == MD_VIEW_NOTES || view == MD_VIEW_MODIFIED) {
+    else if (view == MD_VIEW_NOTES && pane.collections_hidden) {
+      cui_id id = ui.make_id("notes-header");
+      bool selected = pane.mark_row(id, false, true);
+      ui.box (id: "section-title", width: fill, height: 34, pad_x: MD_NAV_PAD)
+      ui.item (row, selected: selected) {
+        pane.label(ui, "Notes", CUI_ICON_HOUSE, false, true, false, ui.theme_get().control_sm + 4);
+        if (row.clicked) pane.requested = id;
+        if (selected) ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4)
+          pane.new_control = pane.draw_new_note(ui, <new-base>, "New note in Notes", !pane.library.root || pane.library.root.error);
+      }
+      pane.section_title = ui.get_rect(ui.make_id("section-title"));
+    } else if (view == MD_VIEW_NOTES || view == MD_VIEW_MODIFIED) {
       cui_theme *theme = ui.theme_get();
       ui.row (width: fill, height: 34, pad_left: MD_NAV_TITLE_PAD, pad_right: MD_NAV_PAD, align: center)
         ui.box (id: "section-title", width: fill)

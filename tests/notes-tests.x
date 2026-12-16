@@ -241,12 +241,16 @@ int main(void) {
     "the sidebar shows Back, Forward and the collection toggle at the base");
   if (!md_browser()) screen.write_png("builds/notes-titles.png");
   if (!md_browser() && directory) {
-    // Hovering a folder row shows its + button, which names a note in that folder.
+    // The first click selects the folder. Only the next click can use its tools.
     cui_rect row = state.notes.first_folder;
     ui.input_mouse_move(row.x + row.w / 2, row.y + row.h / 2);
     frame(state, screen); frame(state, screen);
-    expect(state.notes.first_add.w > 0 && state.notes.first_add.x > row.x + row.w / 2,
-      "a hovered folder row shows a + button at its right");
+    expect(!state.notes.first_add.w, "hover does not reveal folder actions");
+    click(ui, cui_rect.of(x: row.x + row.w - 20, y: row.y, w: 1, h: row.h));
+    frame(state, screen); frame(state, screen);
+    expect(!state.notes.naming && state.notes.first_add.w > 0 && state.notes.first_add.x > row.x + row.w / 2 &&
+      state.notes.target != state.notes.document_row && !strcmp(state.file.name, "fresh.md"),
+      "selecting a folder exposes New without creating a note or changing the document");
     expect(strstr(state.notes.hint, "“folder”") && (strstr(state.notes.hint, "Open") == state.notes.hint ||
       strstr(state.notes.hint, "Close") == state.notes.hint), "the footer says a row click opens or closes the folder");
     cui_rect icon = state.notes.first_icon;

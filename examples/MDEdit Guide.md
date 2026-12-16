@@ -159,21 +159,21 @@ The sidebar header has these controls. On touchscreens, **Hide sidebar** is on t
 - **Open folder** (desktop app) shows any folder on your Mac.
 - **Hide sidebar** closes the sidebar.
 
-**Notes** returns to the folder the sidebar started with. Its subfolders appear before its notes. Click a breadcrumb segment to show that folder at the top. Hover the breadcrumb for **+** to create a note there.
+**Notes** returns to the folder the sidebar started with. Its subfolders appear before its notes. Click a breadcrumb segment to show that folder at the top. Select the current folder in the breadcrumb for **+** to create a note there.
 
 Each note shows its title, which is its first level-one heading. A note without one shows its file name.
 
 - Click a folder's row to open or close it. The folder icon shows which.
 - Point at a folder's icon and it fills in. Click it to show only that folder.
-- Point at a folder and click its **+** to start a new note inside it. Type a name where the note will appear and press Return. Press Escape or click elsewhere to cancel.
+- Select a folder and click its **+** to start a new note inside it. Type a name where the note will appear and press Return. Press Escape or click elsewhere to cancel.
 - An empty folder dims when you open it.
-- Click a note to open it. Hover a note or folder for its bookmark. Hover a pin and drag its handle to reorder it.
+- Click a note to open it. Select a note or folder to show its bookmark. Drag a pin by its handle to reorder it.
 - Select a pinned note in the collection picker for its table of contents. You can hide the picker and keep the outline open.
-- Hover a note for its Trash button. Hover an item in Trash for its Restore button.
+- Select a note for its Trash button. Select an item in Trash for its Restore button.
 
 The footer at the bottom of the sidebar says what the item under the pointer does.
 
-A dot beside a note means it has unsaved changes.
+The highlighted row shows the available actions. The open note stays bold when you select a folder. A dot means the note has unsaved changes. The colored icon marks the active collection.
 
 ## Files
 
@@ -182,7 +182,7 @@ A dot beside a note means it has unsaved changes.
 - Command-S saves. Command-Shift-S saves under a new name.
 - Command-W closes the note.
 
-In the touch web editor, tap **+** beside **Notes**, enter a name and press Return to create a Markdown file. MDEdit adds the .md extension if needed.
+In the touch web editor, select **Notes**, tap **+**, enter a name and press Return to create a Markdown file. MDEdit adds the .md extension if needed.
 
 Choose **Save** to write your changes. Wait for the check mark before leaving. A browser recovery draft is separate from the saved note. If MDEdit restores a draft, review it and choose **Save** to keep the changes in the note.
 

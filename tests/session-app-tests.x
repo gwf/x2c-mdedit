@@ -154,10 +154,11 @@ static void check_pins(MdApp app, Offscreen screen, String folder) {
     expect(pane.view == MD_VIEW_NOTES, "an empty collection is inactive");
   }
   if (!md_browser()) screen.write_png("builds/navigator-base.png");
-  expect(!pane.new_control.h && !pane.bookmark_control.h, "row actions are hidden outside hover");
-  hover_sidebar(app, screen, pane.view_controls[MD_VIEW_NOTES]);
+  expect(pane.target == pane.document_row && pane.bookmark_control.h && !pane.new_control.h,
+    "the open note initially owns the only row actions");
+  choose_view(app, screen, MD_VIEW_NOTES);
   expect(!pane.bookmark_control.h && pane.new_control.h > 0,
-    "the Notes row offers creation on hover and has no bookmark button");
+    "the selected Notes row offers creation and has no bookmark button");
   float initial_picker = pane.collection_viewport.h;
 
   Path external = md_browser() ? folder + "/Reference" : Path.join(Path.dirname(folder), "Reference");
@@ -178,6 +179,12 @@ static void check_pins(MdApp app, Offscreen screen, String folder) {
   cui_rect note_b = pane.first_note;
   note_b.y += note_b.h;
   hover_sidebar(app, screen, note_b);
+  expect(!pane.bookmark_control.h && pane.new_control.h, "hover leaves actions on the selected collection");
+  click_sidebar(screen, note_b, CUI_MOUSE_LEFT);
+  settle(app, screen);
+  draw_sidebar_frames(app, screen);
+  expect(!pane.new_control.h && pane.target == pane.document_row &&
+    !strcmp(app.file.name, "B.md"), "selecting B opens it and transfers the actions");
   expect(pane.bookmark_control.h > 0 && pane.bookmark_control.x >= note_b.x &&
     pane.bookmark_control.x + pane.bookmark_control.w <= note_b.x + note_b.w + 1,
     "a document row contains its bookmark action within its full width");
@@ -190,6 +197,11 @@ static void check_pins(MdApp app, Offscreen screen, String folder) {
   expect(pane.view == MD_VIEW_NOTES && pane.first_pin.h > 0 &&
     pane.first_pin.y > pane.view_controls[MD_VIEW_TRASH].y && !app.has_modified(),
     "pin shortcuts are available directly from Notes");
+  click_sidebar(screen, pane.first_note, CUI_MOUSE_LEFT);
+  settle(app, screen);
+  draw_sidebar_frames(app, screen);
+  expect(!strcmp(app.file.name, "A.md") && !pane.selected_pin.h && pane.target == pane.document_row,
+    "selecting A leaves the duplicate pin unselected");
   float full_picker = pane.collection_viewport.h, first_pin_y = pane.first_pin.y;
   resize_collection_picker(app, screen, -58);
   expect(pane.collection_viewport.h < full_picker - 50 && pane.collection_height_limit > 0,
@@ -247,7 +259,7 @@ static void check_pins(MdApp app, Offscreen screen, String folder) {
   expect(!strcmp(pane.pinned_folder.root.path, external) && pane.first_note.h > 0,
     "the leading breadcrumb returns to the pinned folder and loads its contents");
   if (!md_browser()) screen.write_png("builds/navigator-pinned-folder.png");
-  hover_sidebar(app, screen, pane.view_controls[MD_VIEW_NOTES]);
+  choose_view(app, screen, MD_VIEW_NOTES);
   click_sidebar(screen, pane.new_control, CUI_MOUSE_LEFT);
   draw_sidebar_frames(app, screen);
   expect(pane.view == MD_VIEW_NOTES && pane.naming && pane.name_field.h > 0 &&
@@ -363,7 +375,7 @@ static float modified_files_layout(MdApp app, Offscreen screen) {
     "the toolbar toggle hides the picker without replacing it with a title");
   click_sidebar(screen, pane.collections_control, CUI_MOUSE_LEFT);
   draw_sidebar_frames(app, screen);
-  hover_sidebar(app, screen, pane.view_controls[MD_VIEW_NOTES]);
+  choose_view(app, screen, MD_VIEW_NOTES);
   expect(!pane.path_control.h && pane.new_control.h > 0 && pane.section_title.h > 0 &&
     pane.section_title.y > pane.view_controls[MD_VIEW_NOTES].y && pane.section_title.y < pane.first_note.y &&
     fabsf(pane.new_control.y - pane.view_controls[MD_VIEW_NOTES].y) < 2 &&
@@ -445,7 +457,8 @@ static void recover(MdApp app, Offscreen screen, String folder, FileStore store)
   draw_sidebar_frames(app, screen);
   cui_rect folder_pin = app.notes.first_pin;
   folder_pin.y += folder_pin.h;
-  hover_sidebar(app, screen, folder_pin);
+  click_sidebar(screen, folder_pin, CUI_MOUSE_LEFT);
+  draw_sidebar_frames(app, screen);
   click_sidebar(screen, app.notes.bookmark_control, CUI_MOUSE_LEFT);
   frame(app, screen);
   settle_pins(app, screen);
@@ -639,7 +652,8 @@ static void trash_note(MdApp app, Offscreen screen, String folder, FileStore sto
   }
   expect(app.file.name && !strcmp(app.file.name, trash_fixture), "the Trash fixture opened");
   edit(app, screen, "draft ", 0);
-  hover_sidebar(app, screen, app.notes.first_note);
+  click_sidebar(screen, app.notes.first_note, CUI_MOUSE_LEFT);
+  draw_sidebar_frames(app, screen);
   expect(app.notes.trash_control.h > 0, "the document row reveals a Trash button");
   click_sidebar(screen, app.notes.trash_control, CUI_MOUSE_LEFT);
   settle(app, screen);
@@ -661,6 +675,9 @@ static void restore_note(MdApp app, Offscreen screen, String folder, FileStore s
   draw_sidebar_frames(app, screen);
   choose_view(app, screen, MD_VIEW_TRASH);
   hover_sidebar(app, screen, app.notes.first_note);
+  expect(!app.notes.restore_control.h, "hovering a Trash entry cannot reveal Restore");
+  click_sidebar(screen, app.notes.first_note, CUI_MOUSE_LEFT);
+  draw_sidebar_frames(app, screen);
   expect(app.notes.view == MD_VIEW_TRASH && app.notes.restore_control.h > 0,
     "Trash presents an explicit Restore button");
   auto FileOp occupied = store.create(String.new(trash_fixture), "replacement", 11);
