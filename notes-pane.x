@@ -59,7 +59,7 @@ class MdNotes struct {
   int view, drawn_scroll;
   // Row ids include their view and path or session. Apply clicks after the
   // whole sidebar is drawn so the releasing tap cannot hit a new action.
-  cui_id target, requested, document_row, collection_row, fallback_row;
+  cui_id target, requested, document_row, collection_row, fallback_row, reload_target;
   bool target_drawn, follow_document, select_root;
   cui_font open_font;
   float scroll[MD_VIEW_COUNT];
@@ -91,6 +91,9 @@ class MdNotes struct {
 } *;
 
 bool MdNotes.mark_row(MdNotes pane, cui_id id, bool document, bool collection) {
+  // The browser can submit several frames without tree rows during Reload.
+  // Recover the old target only if it returns before another user selection.
+  if (pane.reload_target == id && !pane.requested) pane.requested = id;
   if (document) pane.document_row = id;
   if (collection) pane.collection_row = id;
   if (!pane.fallback_row) pane.fallback_row = id;
@@ -109,6 +112,7 @@ void MdNotes.finish_selection(MdNotes pane, Ui ui) {
       (pane.collection_row ? pane.collection_row : pane.fallback_row);
     if (pane.document_row) pane.follow_document = false;
   }
+  if (pane.requested || (pane.tree().root && pane.tree().root.loaded)) pane.reload_target = 0;
   if (next != pane.target) {
     pane.target = next;
     ui.request_redraw();
@@ -495,7 +499,7 @@ void MdNotes.label(MdNotes pane, Ui ui, String label, String icon, bool document
   // the decorative file icon. Folder icons and pin grips remain reachable.
   float width = ui.get_rect(ui.make_id("row-label")).w;
   bool compact = icon == CUI_ICON_FILE_TEXT && right > ui.theme_get().control_sm + 4 &&
-    width - right < 100;
+    width - right < 92;
   ui.row (id: "row-label", width: fill, height: CUI_PX(ui.theme_get().control_sm),
       pad_left: compact ? 8 : MD_NAV_LABEL_PAD - 22, pad_right: right, align: center, gap: 6) {
     if (!compact) cui_icon(ui, icon, 16, icon_color);

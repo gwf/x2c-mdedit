@@ -1312,7 +1312,10 @@ void MdApp.draw(MdApp state, Ui ui) {
   state.options.file_name = state.file.name ? String.new(state.file.name) : "Untitled";
   state.options.status_text = state.footer_status(now);
   if (state.notice_until > now) ui.request_wakeup(state.notice_until - now);
-  if (opening || replaced) state.notes.follow_document = true;
+  if (opening || replaced) {
+    state.notes.follow_document = true;
+    state.notes.reload_target = 0;
+  }
   bool navigation = state.notes.open;
   if (navigation && !state.notes.library.root) MdApp.set_notes_root(state);
   state.notes.tick();
@@ -1375,7 +1378,10 @@ void MdApp.draw(MdApp state, Ui ui) {
   else if (action == <back>) state.step_visit(-1);
   else if (action == <forward>) state.step_visit(1);
   else if (action == <dismiss>) MdApp.stop_naming(state);
-  else if (action == <refresh>) state.reload_notes();
+  else if (action == <refresh>) {
+    state.notes.reload_target = state.notes.target;
+    state.reload_notes();
+  }
   else if (action) state.command(action);
   if (action) ui.request_redraw();
   if (state.notes.selected_name) {

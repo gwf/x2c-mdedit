@@ -188,6 +188,17 @@ static void check_pins(MdApp app, Offscreen screen, String folder) {
   expect(pane.bookmark_control.h > 0 && pane.bookmark_control.x >= note_b.x &&
     pane.bookmark_control.x + pane.bookmark_control.w <= note_b.x + note_b.w + 1,
     "a document row contains its bookmark action within its full width");
+  cui_id selected_note = pane.target;
+  click_sidebar(screen, pane.reload_control, CUI_MOUSE_LEFT);
+  frame(app, screen);
+  for (int i = 0; i < 300 && !pane.tree().root.loaded; i++) {
+    frame(app, screen);
+    md_document_test_pause();
+  }
+  draw_sidebar_frames(app, screen);
+  expect(pane.target == selected_note && pane.target == pane.document_row &&
+    pane.bookmark_control.h > 0 && !pane.new_control.h,
+    "Reload preserves the selected document and its actions");
   click_sidebar(screen, pane.bookmark_control, CUI_MOUSE_LEFT);
   frame(app, screen);
   settle_pins(app, screen);
