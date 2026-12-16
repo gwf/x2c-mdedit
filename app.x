@@ -1533,6 +1533,20 @@ static void MdApp.draw_rail_sections(MdApp state, Ui ui, float toolbar_height, b
   ui.split_end();
 }
 
+// Put the sidebar toggle under the opening tap on touch-primary devices.
+static void md_rail_toggle(Ui ui, MdNotes pane, bool sidebar) {
+  if (sidebar) {
+    if (md_app_tool(ui, CUI_ICON_PANEL_LEFT, "Hide sidebar", false, false)) pane.action = <hide>;
+    pane.toggle_control = ui.last_rect();
+  } else {
+    if (md_app_tool(ui, CUI_ICON_MENU, "Show or hide collections", !pane.collections_hidden, false)) {
+      pane.collections_hidden = !pane.collections_hidden;
+      ui.request_redraw();
+    }
+    pane.collections_control = ui.last_rect();
+  }
+}
+
 // The sidebar header shares the editor command bar's height and bottom rule. Its footer
 // matches the editor's status bar and names what the hovered control does.
 static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
@@ -1566,11 +1580,7 @@ static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
     ui.column (id: "rail-toolbar", width: fill, height: height, bg: surface, gap: 0) {
       ui.disabled (disabled)
       ui.row (width: fill, height: height > 42 ? 36 : 41, pad_left: 6, pad_right: 6, gap: 2) {
-        if (md_app_tool(ui, CUI_ICON_MENU, "Show or hide collections", !pane.collections_hidden, false)) {
-          pane.collections_hidden = !pane.collections_hidden;
-          ui.request_redraw();
-        }
-        pane.collections_control = ui.last_rect();
+        md_rail_toggle(ui, pane, state.touch);
         if (md_app_tool(ui, CUI_ICON_ARROW_LEFT, "Back", false, state.visit_in_direction(-1) < 0))
           pane.action = <back>;
         pane.back_control = ui.last_rect();
@@ -1586,8 +1596,7 @@ static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
           if (md_app_tool(ui, CUI_ICON_FOLDER_OPEN, "Open folder…", false, false)) pane.action = <folder>;
           pane.open_control = ui.last_rect();
         }
-        if (md_app_tool(ui, CUI_ICON_PANEL_LEFT, "Hide sidebar", false, false)) pane.action = <hide>;
-        pane.toggle_control = ui.last_rect();
+        md_rail_toggle(ui, pane, !state.touch);
       }
       if (height > 42) ui.spacer();
       ui.box (width: fill, height: 1, bg: border_subtle) { }
