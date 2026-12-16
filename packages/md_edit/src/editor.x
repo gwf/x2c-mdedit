@@ -1804,7 +1804,7 @@ static inline bool _draw_block_items(
   };
   bool selected = false;
   int columns = e.save_button ? 2 : 1;
-  ui.row (width: fill, gap: 4) {
+  ui.row (width: fill, gap: 4, align: CUI_ALIGN_START) {
     for (int col = 0; col < columns; col++) {
       ui.column (width: fill, gap: 2) {
         int item = 0;
