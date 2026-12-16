@@ -18,10 +18,9 @@ const mobile = {
       else localStorage.removeItem(sessionKey);
     } catch {}
   },
-  area(x, y, w, h, naming) {
+  area(x, y, w, h) {
     this.paper = {x,y,w,h};
-    this.naming = naming;
-    if (!w && !naming && document.activeElement === keys) keys.blur();
+    if (!w && document.activeElement === keys) canvas.focus({preventScroll:true});
   }
 };
 
@@ -36,7 +35,7 @@ canvas.addEventListener('touchend', event => {
   if (!start || !paper || Math.hypot(start.clientX-p.clientX, start.clientY-p.clientY) > 10) return;
   const rect = canvas.getBoundingClientRect();
   const x = p.clientX - rect.left, y = p.clientY - rect.top;
-  if (mobile.naming || (x >= paper.x && x < paper.x+paper.w && y >= paper.y && y < paper.y+paper.h))
+  if (x >= paper.x && x < paper.x+paper.w && y >= paper.y && y < paper.y+paper.h)
     keys.focus({preventScroll:true});
 }, {passive:true});
 

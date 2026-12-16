@@ -19,12 +19,12 @@ static inline bool md_browser(void) {
 #if defined(__EMSCRIPTEN__) && defined(MDEDIT_HOME_SCREEN)
 static inline bool md_home_screen(void) { return true; }
 bool md_phone(void);
-void md_mobile_frame(cui_ctx *ui, cui_rect paper, bool editing, bool naming);
+void md_mobile_frame(cui_ctx *ui, cui_rect paper);
 #else
 static inline bool md_home_screen(void) { return false; }
 static inline bool md_phone(void) { return false; }
-static inline void md_mobile_frame(cui_ctx *ui, cui_rect paper, bool editing, bool naming) {
-    (void)ui; (void)paper; (void)editing; (void)naming;
+static inline void md_mobile_frame(cui_ctx *ui, cui_rect paper) {
+    (void)ui; (void)paper;
 }
 #endif
 static inline const char *md_storage_backend(void) {

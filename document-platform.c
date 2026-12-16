@@ -47,14 +47,14 @@ void md_mobile_input(cui_ctx *ui, char *text, int action) {
     cui_request_redraw(ui);
 }
 
-EM_JS(void, md_input_area, (cui_ctx *ui, float left, float top, float width, float height, bool naming), {
+EM_JS(void, md_input_area, (cui_ctx *ui, float left, float top, float width, float height), {
     const mobile = Module['mobile'];
     if (!mobile.input) mobile.input = (action, text) =>
         _md_mobile_input(ui, text ? BigInt(stringToNewUTF8(text)) : 0n, action);
-    mobile.area(left, top, width, height, naming);
+    mobile.area(left, top, width, height);
 });
 
-void md_mobile_frame(cui_ctx *ui, cui_rect paper, bool editing, bool naming) {
-    md_input_area(ui, paper.x, paper.y, editing ? paper.w : 0, paper.h, naming);
+void md_mobile_frame(cui_ctx *ui, cui_rect paper) {
+    md_input_area(ui, paper.x, paper.y, paper.w, paper.h);
 }
 #endif

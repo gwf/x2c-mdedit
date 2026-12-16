@@ -689,6 +689,7 @@ static void MdNotes.folder_row(MdNotes pane, Ui ui, MdNoteNode node, int depth) 
   ui.box (width: fill, pad_left: depth * MD_NOTES_INDENT) {
     cui_rect rect = ui.get_rect(ui.make_id("row"));
     bool hovered = md_hovered(ui, rect);
+    bool tools = hovered || md_phone();
     if (hovered) pane.set_hint((node.open ? "Close “" : "Open “") + name + "”");
     ui.box (id: "row", width: fill)
     ui.item (row) {
@@ -698,7 +699,7 @@ static void MdNotes.folder_row(MdNotes pane, Ui ui, MdNoteNode node, int depth) 
         if (ui.key_pressed(CUI_KEY_LEFT)) open = false;
       }
       md_sidebar_label(ui, name, node.open ? CUI_ICON_FOLDER_OPEN : CUI_ICON_FOLDER,
-        false, hovered && !row.hovered, empty, hovered ? 64 : 8);
+        false, hovered && !row.hovered, empty, tools ? 64 : 8);
       if (!pane.first_folder.w) pane.first_folder = rect;
       ui.row (width: fill, height: fill, align: center, pad_left: MD_FOLDER_ICON_X) {
         MdFolderIcon icon = {md_hovered(ui, ui.get_rect(ui.make_id("icon"))), node.open, empty};
@@ -707,7 +708,7 @@ static void MdNotes.folder_row(MdNotes pane, Ui ui, MdNoteNode node, int depth) 
                         md_paint_folder, &icon, sizeof icon).clicked;
         if (!pane.first_icon.w) pane.first_icon = ui.last_rect();
       }
-      if (hovered)
+      if (tools)
         ui.row (width: fill, height: fill, justify: CUI_JUSTIFY_END, align: center, pad_right: 4) {
           pane.draw_bookmark(ui, node.path, "");
           add = pane.row_tool(ui, CUI_ICON_PLUS, "New note in “" + name + "”", false, false);

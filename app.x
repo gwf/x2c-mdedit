@@ -718,7 +718,9 @@ static void MdApp.session_error(MdApp state, const char *message) {
     state.save_checkpoint_failed = true;
     switching = true;
   }
-  state.file.message(switching ? <error> : <warning>, String.new(message));
+  if (!switching && md_home_screen())
+    state.file.message(<draft-warning>, "Draft unsaved");
+  else state.file.message(switching ? <error> : <warning>, String.new(message));
   if (switching) state.file.dialog = <error>;
   state.editor.restore_focus();
 }
@@ -992,6 +994,7 @@ static void MdApp.poll_sessions(MdApp state) {
     slot.dirty = state.file.dirty();
     state.checkpoint_view = state.submitted_view;
     state.checkpoint_save = state.submitted_save;
+    if (state.file.status_kind == <draft-warning>) state.file.message(0, NULL);
     state.checkpoint_forked = false;
     if (state.checkpointing_save && state.file.phase == <intent>) state.file.submit_save();
   }
@@ -1080,14 +1083,18 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
         MdNotes pane = state.notes;
         cui_rect rect = ui.get_rect(ui.make_id("modified-row"));
         bool hovered = md_hovered(ui, rect);
+        bool tools = hovered || md_phone();
         if (location && hovered) pane.set_hint(String.new(location));
         ui.box (id: "modified-row", width: fill)
         ui.item (row, selected: active) {
           md_sidebar_label(ui, label, CUI_ICON_FILE_TEXT, active,
-            hovered && !active && !row.hovered, false, hovered ? 94 : 8);
+            hovered && !active && !row.hovered, false, tools ? 94 : 8);
           pane.modified_last = rect;
-          if (row.clicked && !active) state.session_target(<open>, NULL, NULL, slot);
-          if (hovered)
+          if (row.clicked) {
+            if (md_phone()) pane.open = false;
+            if (!active) state.session_target(<open>, NULL, NULL, slot);
+          }
+          if (tools)
             ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
               if (name && location) {
                 pane.draw_bookmark(ui, location, name);
@@ -1276,6 +1283,7 @@ void MdApp.draw(MdApp state, Ui ui) {
         float rail = floorf(ui.viewport_size().x * .85f);
         ui.row (width: fill, height: fill, gap: 0) {
           ui.column (width: rail, height: fill, clip: true) MdApp.draw_navigation(state, ui, rail);
+          ui.box (width: 1, height: fill, bg: border_subtle) { }
           cui_canvas_result dismiss = cui_canvas(ui, "dismiss", CUI_FILL, CUI_FILL, NULL, NULL, 0);
           if (dismiss.clicked) state.notes.action = <hide>;
         }
@@ -1346,12 +1354,13 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (state.window) {
     state.publish_title();
     if (md_home_screen()) {
-      bool editing = !state.notes.open && !state.file.dialog && !state.editor.dialog_open()
+      bool editing = !(phone && navigation) && !state.file.dialog && !state.editor.dialog_open()
         && !state.menu.presenting() && !state.session_action;
       cui_rect paper = state.editor.viewport;
       paper.y += state.editor.toolbar_height;
       paper.h -= state.editor.toolbar_height + 32;
-      md_mobile_frame(ui, paper, editing, state.notes.naming);
+      if (!editing) paper = (cui_rect){0};
+      md_mobile_frame(ui, state.notes.naming ? state.notes.name_field : paper);
     }
   }
   if (state.exit) state.exit.set_unsaved(state.exit_pending_changes());
@@ -1373,7 +1382,7 @@ String MdApp.footer_status(MdApp state, double now) {
   if (state.session_action) return "Switching notes…";
   if (file.dialog == <error> || file.dialog == <conflict> || file.status_kind == <error>)
     return String.new(file.status);
-  if (file.status_kind == <warning>) return String.new(file.status);
+  if (file.status_kind == <warning> || file.status_kind == <draft-warning>) return String.new(file.status);
   if (md_home_screen() && file.dirty() && (!state.sessions_enabled ||
       (state.session_needs_checkpoint() && !session_small(state.editor)))) return "Save manually";
   if (state.style_warning)
@@ -1636,13 +1645,14 @@ static void MdApp.draw_trash(MdApp state, Ui ui, bool disabled) {
       ui.id (String.new(item.id)) {
         cui_rect rect = ui.get_rect(ui.make_id("trash-row"));
         bool hovered = md_hovered(ui, rect);
+        bool tools = hovered || md_phone();
         if (hovered) pane.set_hint(String.new(item.location));
         ui.box (id: "trash-row", width: fill)
         ui.item (row) {
           md_sidebar_label(ui, String.new(item.name), CUI_ICON_FILE_TEXT,
-            false, hovered && !row.hovered, false, hovered ? 34 : 8);
+            false, hovered && !row.hovered, false, tools ? 34 : 8);
           pane.first_note = rect;
-          if (hovered) ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
+          if (tools) ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
             if (pane.row_tool(ui, CUI_ICON_ROTATE_CCW, "Restore note", false, false)) {
               memcpy(pane.restore_id, item.id, sizeof pane.restore_id);
               pane.action = <restore>;
