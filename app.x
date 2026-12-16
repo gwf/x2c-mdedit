@@ -348,9 +348,7 @@ void MdApp.command(MdApp state, Symbol command) {
     md_native_action("document.new");
     MdApp.stop_naming(state);
     if (state.sessions_enabled) state.session_target(<create>, folder, name, NULL);
-    else {
-      state.file.create_note(folder, name);
-    }
+    else state.file.create_note(folder, name);
     state.poll();
     if (state.file.dialog) state.editor.ownership(false);
     return;
@@ -589,7 +587,9 @@ void MdApp.poll(MdApp state) {
   state.poll_styles();
   if (state.proof.settings.poll()) state.proof.started = false;
   if (state.session_phase != <catalog> && !state.session_action) state.tick_examples();
+  unsigned saved = state.file.save_revision;
   state.file.tick();
+  if (state.touch && saved != state.file.save_revision) state.editor.save_completed = true;
   MdApp.poll_trash(state);
   if (state.sessions_enabled && (state.session_phase != <catalog> || state.notes.trash.ready))
     state.poll_sessions();
@@ -1542,6 +1542,7 @@ static void md_rail_toggle(Ui ui, MdNotes pane, bool sidebar) {
 static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
   MdNotes pane = state.notes;
   float height = state.editor.toolbar_height ? state.editor.toolbar_height : 42;
+  if (state.editor.stacked_tools) height = ui.theme_get().control_sm > 30 ? 50 : 42;
   // A note the sidebar is opening shows no dialog, so the sidebar stays undimmed.
   bool busy = state.file.busy() && !state.file.staged;
   bool disabled = (state.file.dialog && !state.file.staged) || pane.picker ||
@@ -1876,7 +1877,8 @@ static void MdApp.draw_notes(MdApp state, Ui ui) {
   // File commands live in the sidebar, so the editor shows no File menu.
   MdFileMenu menu = {NULL, 0};
   state.options.file_menu = &menu;
-  state.options.save_button = state.touch && state.file.dirty() && !state.file.busy();
+  state.options.save_button = state.touch;
+  state.options.save_enabled = state.file.dirty() && !state.file.busy();
   if (!state.editor.appearance_open) state.writing_settings = false;
   state.options.settings_section = (MdSettingsSection){writing_section, state, state.writing_settings};
   state.options.sidebar_toggle = !state.notes.open;

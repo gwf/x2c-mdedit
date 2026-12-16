@@ -133,7 +133,7 @@ typedef struct MdEditorOptions {
   bool ui_theme_control; // parent handles result.ui_theme (<light> or <dark>)
   String file_name, status_text; // Optional host text, borrowed during draw.
   bool host_status; // Host supplies even an empty status instead of automatic Saved/Modified.
-  bool save_button; // Request <save> through file_action beside Copy Markdown.
+  bool save_button, save_enabled; // Request <save> through file_action beside Copy Markdown.
   bool sidebar_toggle; // Draws a Show sidebar button first in the command bar.
   const MdReviewMenu *review_menu; // Optional review content for this frame.
   const MdReviewEdit *review_edit; // Borrow one approved decision for this draw only.
@@ -284,7 +284,8 @@ typedef struct MdEditor {
   Ui focus_ui;
   cui_id focus_id;
   bool read_only, disabled, compact, refused;
-  double copied_until;
+  bool save_enabled, save_completed;
+  double copied_until, saved_until;
   String id, placeholder;
   int mods;
   Symbol (*keymap)(void *, const cui_input_event *, MdCommand *);
@@ -450,6 +451,7 @@ static void MdEditor.configure_frame(MdEditor e, Ui ui, String id,
   e.ui_theme_control = options.ui_theme_control;
   e.sidebar_toggle = options.sidebar_toggle;
   e.save_button = options.save_button;
+  e.save_enabled = options.save_enabled;
   float pane_width = ui.viewport_size().x;
   if (e.rect.w > 0) pane_width = fminf(pane_width, e.rect.w);
   else if (options.width.kind == CUI_SIZE_FIXED) pane_width = fminf(pane_width, options.width.value);
@@ -1965,8 +1967,20 @@ static void draw_find_row(MdEditor e, Ui ui, cui_size width) {
 }
 
 static void draw_view_tools(MdEditor e, Ui ui) {
-  if (e.save_button && ui.button("Save", size: sm, variant: primary, width: 52,
-      disabled: e.disabled || e.read_only)) e.file_action = <save>;
+  if (e.save_button) {
+    if (e.save_completed) {
+      e.saved_until = ui.time() + 1.6;
+      e.save_completed = false;
+    }
+    if (e.save_enabled) e.saved_until = 0;
+    bool recent = ui.time() < e.saved_until;
+    if (ui.button("##save-markdown", variant: ghost, size: sm,
+        width: ui.theme_get().control_sm, icon: recent ? CUI_ICON_CHECK : CUI_ICON_SAVE,
+        disabled: !e.save_enabled || e.disabled || e.read_only,
+        tooltip: recent ? "Saved" : "Save",
+        color: recent ? CUI_COLOR_SUCCESS : CUI_COLOR_FOREGROUND)) e.file_action = <save>;
+    if (recent) ui.request_wakeup(e.saved_until - ui.time());
+  }
   if (draw_copy_tool(e, ui)) {
     e.request_focus();
     e.reveal = false;
@@ -1976,7 +1990,7 @@ static void draw_view_tools(MdEditor e, Ui ui) {
 }
 
 static float toolbar_min_width(MdEditor e, Ui ui) =>
-  MD_TOOLBAR_NARROW_WIDTH + (e.save_button ? 54 : 0) +
+  MD_TOOLBAR_NARROW_WIDTH + (e.save_button ? ui.theme_get().control_sm + 2 : 0) +
     15 * fmaxf(0, ui.theme_get().control_sm - 30);
 
 static void draw_toolbar(MdEditor e, Ui ui) {
