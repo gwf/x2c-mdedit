@@ -25,13 +25,13 @@ static inline bool md_home_screen(void) { return false; }
 bool md_phone(void);
 bool md_touch(void);
 int md_control_size(int value);
-void md_mobile_frame(cui_ctx *ui, cui_rect paper, float collection_divider);
+void md_mobile_frame(cui_ctx *ui, cui_rect paper, float collection_divider, cui_rect grips);
 #else
 static inline int md_control_size(int value) { return value; }
 static inline bool md_touch(void) { return false; }
 static inline bool md_phone(void) { return false; }
-static inline void md_mobile_frame(cui_ctx *ui, cui_rect paper, float collection_divider) {
-    (void)ui; (void)paper; (void)collection_divider;
+static inline void md_mobile_frame(cui_ctx *ui, cui_rect paper, float collection_divider, cui_rect grips) {
+    (void)ui; (void)paper; (void)collection_divider; (void)grips;
 }
 #endif
 static inline const char *md_storage_backend(void) {

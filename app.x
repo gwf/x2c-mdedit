@@ -1405,12 +1405,15 @@ void MdApp.draw(MdApp state, Ui ui) {
       cui_rect paper = state.editor.viewport;
       paper.y += state.editor.toolbar_height;
       paper.h -= state.editor.toolbar_height + 32;
-      if (state.file.dialog) md_mobile_frame(ui, file_field, 0);
-      else if (state.notes.naming) md_mobile_frame(ui, state.notes.name_field, 0);
+      if (state.file.dialog) md_mobile_frame(ui, file_field, 0, (cui_rect){0});
+      else if (state.notes.naming) md_mobile_frame(ui, state.notes.name_field, 0, (cui_rect){0});
       else {
         cui_rect picker = state.notes.collection_viewport;
         float divider = navigation && picker.h > 0 ? picker.y + picker.h + MD_COLLECTION_PAD : 0;
-        md_mobile_frame(ui, editing ? paper : (cui_rect){0}, divider);
+        cui_rect grips = state.notes.pin_grip;
+        grips.y = fmaxf(picker.y, state.notes.first_pin.y);
+        grips.h = divider ? fmaxf(0, picker.y + picker.h - grips.y) : 0;
+        md_mobile_frame(ui, editing ? paper : (cui_rect){0}, divider, grips);
       }
     }
   }

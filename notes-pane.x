@@ -491,9 +491,14 @@ void MdNotes.label(MdNotes pane, Ui ui, String label, String icon, bool document
     bool collection, bool muted, float right, bool dirty) {
   cui_color text_color = muted ? ui.color_of(text_muted) : ui.color_of(foreground);
   cui_color icon_color = collection ? ui.color_of(CUI_COLOR_INFO) : (muted ? text_color : ui.color_of(text_secondary));
-  ui.row (width: fill, height: CUI_PX(ui.theme_get().control_sm), pad_left: MD_NAV_LABEL_PAD - 22,
-      pad_right: right, align: center, gap: 6) {
-    cui_icon(ui, icon, 16, icon_color);
+  // On narrow rows give the document name and dirty marker priority over
+  // the decorative file icon. Folder icons and pin grips remain reachable.
+  float width = ui.get_rect(ui.make_id("row-label")).w;
+  bool compact = icon == CUI_ICON_FILE_TEXT && right > ui.theme_get().control_sm + 4 &&
+    width - right < 100;
+  ui.row (id: "row-label", width: fill, height: CUI_PX(ui.theme_get().control_sm),
+      pad_left: compact ? 8 : MD_NAV_LABEL_PAD - 22, pad_right: right, align: center, gap: 6) {
+    if (!compact) cui_icon(ui, icon, 16, icon_color);
     ui.text(label, width: fill, nowrap: true, font: document ? pane.open_font : CUI_FONT_BODY,
       color: text_color);
     if (dirty) ui.text("•", color: text_color);
