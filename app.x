@@ -349,7 +349,6 @@ void MdApp.command(MdApp state, Symbol command) {
     MdApp.stop_naming(state);
     if (state.sessions_enabled) state.session_target(<create>, folder, name, NULL);
     else {
-      if (pane.overlay) pane.open = false;
       state.file.create_note(folder, name);
     }
     state.poll();
@@ -400,10 +399,7 @@ bool MdApp.event(MdApp state, Ui ui, const cui_input_event *event) {
        event.mods == (CUI_MOD_SUPER | CUI_MOD_SHIFT))) {
     state.command(<notes>); ui.request_redraw(); return true;
   }
-  // Custom editor events run before CUI hit testing. The overlay owns the
-  // whole pointer sequence, including the exposed strip that dismisses it.
-  bool covered = state.notes.overlay && state.notes.open;
-  if (!covered && !state.file.dialog && editor.event(ui, event)) return true;
+  if (!state.file.dialog && editor.event(ui, event)) return true;
   if (event.kind != CUI_INPUT_KEY || !event.down || ui.input_repeated()) return false;
   if (editor.dialog_open()) return false;
   if (state.file.dialog) {
@@ -569,7 +565,7 @@ static void MdApp.tick_examples(MdApp state) {
 }
 
 static void MdApp.show_library(MdApp state) {
-  if (!state.notes.overlay) state.notes.open = true;
+  if (!state.notes.ios) state.notes.open = true;
   if (state.notes.library.root) {
     free(state.notes.library.pending_folder);
     state.notes.library.pending_folder = strdup(state.notes.library.root.path);
@@ -890,7 +886,7 @@ static void MdApp.finish_catalog(MdApp state, int status) {
     state.notes.paused_user = state;
     state.notes.can_trash = true;
     state.file.protect_save = true;
-    if (state.sessions && !state.notes.overlay) state.notes.open = true;
+    if (state.sessions && !state.notes.ios) state.notes.open = true;
   } else {
     state.sessions_enabled = false;
     state.file.message(<warning>, state.touch ? "Draft storage unavailable" :
@@ -1044,7 +1040,6 @@ static void MdApp.install_session(MdApp state) {
   state.checkpoint_save = state.file.save_revision;
   state.checkpoint_due = state.checkpoint_first = 0;
   state.session_phase = state.session_action = 0;
-  if (state.notes.overlay) state.notes.open = false;
   if (!md_home_screen()) state.editor.request_focus();
 }
 
@@ -1133,7 +1128,7 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
         MdNotes pane = state.notes;
         cui_rect rect = ui.get_rect(ui.make_id("modified-row"));
         bool hovered = md_hovered(ui, rect);
-        bool tools = hovered || pane.overlay;
+        bool tools = hovered || pane.ios;
         if (location && hovered) pane.set_hint(String.new(location));
         ui.box (id: "modified-row", width: fill)
         ui.item (row, selected: active) {
@@ -1141,7 +1136,6 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
             hovered && !active && !row.hovered, false, tools ? 3 * ui.theme_get().control_sm + 4 : 8);
           pane.modified_last = rect;
           if (row.clicked) {
-            if (state.notes.overlay) pane.open = false;
             if (!active) state.session_target(<open>, NULL, NULL, slot);
           }
           if (tools)
@@ -1348,37 +1342,15 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (state.notes.tree().root && !state.file.busy() && state.file.location)
     state.notes.ensure_listed(state.file.location, state.file.name);
   if (state.notes.naming) state.editor.ownership(false);
-  bool phone = state.notes.overlay;
-  if (phone) {
-    // Keep the same full-width paper and component IDs while the rail is open.
-    state.options.width = CUI_FILL;
-    ui.box (dir: CUI_STACK, width: fill, height: fill) {
-      ui.disabled (navigation) state.draw_notes(ui);
-      if (navigation) {
-        // Split the overlay and the dismissal strip, never the paper below.
-        float width = ui.viewport_size().x;
-        float available = fmaxf(1, width - 1);
-        float minimum = fminf(fmaxf(210, 5 * ui.theme_get().control_sm + 20), available * .8f);
-        float strip = fminf(36, available - minimum);
-        float ratio = state.notes.overlay_ratio > 0 ? state.notes.overlay_ratio :
-          floorf(width * .85f) / available;
-        float before = ratio;
-        ui.split_begin("overlay-split", ratio,
-          (cui_split_opts){.min_first = minimum, .min_second = strip,
-            .width = CUI_FILL, .height = CUI_FILL});
-        if (ratio != before) state.notes.overlay_ratio = ratio;
-        float rail = fmaxf(minimum, fminf(available - strip, available * ratio));
-        MdApp.draw_navigation(state, ui, rail);
-        ui.split_next();
-        cui_canvas_result dismiss = cui_canvas(ui, "dismiss", CUI_FILL, CUI_FILL, NULL, NULL, 0);
-        if (dismiss.clicked) state.notes.action = <hide>;
-        ui.split_end();
-      }
-    }
-  } else if (navigation) {
+  if (navigation) {
     float available = fmaxf(0, ui.viewport_size().x - 1);
     float min_rail = 180, min_editor = 560;
-    if (available < min_rail + min_editor) {
+    if (state.touch || state.notes.ios) {
+      // Leave room to drag the divider even on a narrow screen.
+      min_editor = fminf(144, fmaxf(0, available - 170));
+      min_rail = fminf(fmaxf(180, 5 * ui.theme_get().control_sm + 20),
+                       fmaxf(0, available - min_editor - 16));
+    } else if (available < min_rail + min_editor) {
       min_rail = available * 180 / 740;
       min_editor = available - min_rail;
     }
@@ -1397,7 +1369,7 @@ void MdApp.draw(MdApp state, Ui ui) {
     state.options.width = CUI_FILL;
     state.draw_notes(ui);
   }
-  float editor_width = navigation && !phone ? state.options.width.value : ui.viewport_size().x;
+  float editor_width = navigation ? state.options.width.value : ui.viewport_size().x;
   if (fabsf(state.editor.rect.w - editor_width) > 0.5f) ui.request_redraw();
   Symbol action = state.notes.action;
   state.notes.action = 0;
@@ -1418,7 +1390,6 @@ void MdApp.draw(MdApp state, Ui ui) {
   else if (action) state.command(action);
   if (action) ui.request_redraw();
   if (state.notes.selected_name) {
-    if (phone) state.notes.open = false;
     md_native_action("document.open");
     if (state.sessions_enabled)
       state.session_target(<open>, String.new(state.notes.selected_location), String.new(state.notes.selected_name), NULL);
@@ -1441,7 +1412,7 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (state.window) {
     state.publish_title();
     if (md_browser()) {
-      bool editing = !(phone && navigation) && !state.editor.dialog_open()
+      bool editing = !state.editor.dialog_open()
         && !state.menu.presenting() && !state.session_action;
       cui_rect paper = state.editor.viewport;
       paper.y += state.editor.toolbar_height;
@@ -1676,7 +1647,7 @@ static void MdApp.draw_collections(MdApp state, Ui ui, bool modified, bool disab
                 ui.request_redraw();
               }
               pane.view_controls[i] = rect;
-              if (i == MD_VIEW_NOTES && (hovered || state.notes.overlay))
+              if (i == MD_VIEW_NOTES && (hovered || state.notes.ios))
                 ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
                   bool unavailable = !pane.library.root || (pane.at_base() &&
                     pane.view == MD_VIEW_NOTES && pane.library.root.error);
@@ -1742,7 +1713,7 @@ static void MdApp.draw_trash(MdApp state, Ui ui, bool disabled) {
       ui.id (String.new(item.id)) {
         cui_rect rect = ui.get_rect(ui.make_id("trash-row"));
         bool hovered = md_hovered(ui, rect);
-        bool tools = hovered || pane.overlay;
+        bool tools = hovered || pane.ios;
         if (hovered) pane.set_hint(String.new(item.location));
         ui.box (id: "trash-row", width: fill)
         ui.item (row) {
@@ -1908,7 +1879,7 @@ static void MdApp.draw_notes(MdApp state, Ui ui) {
   state.options.save_button = state.touch && state.file.dirty() && !state.file.busy();
   if (!state.editor.appearance_open) state.writing_settings = false;
   state.options.settings_section = (MdSettingsSection){writing_section, state, state.writing_settings};
-  state.options.sidebar_toggle = !state.notes.open || state.notes.overlay;
+  state.options.sidebar_toggle = !state.notes.open;
   bool disabled = state.options.disabled;
   state.options.disabled = disabled || state.session_action != 0;
   bool settings_open = state.editor.appearance_open;
@@ -2043,7 +2014,7 @@ static cui_rect MdApp.draw_file_dialog(MdApp state, Ui ui) {
     ui.dialog (dialog == <conflict> ? "File changed" : "File operation failed", open, width: 520) {
       ui.text(String.new(file.status));
       if (dialog == <conflict> && !file.resume_version) ui.text("Your document was kept. Use Save As to choose a destination.");
-      if (state.notes.overlay && state.save_checkpoint_failed) {
+      if (state.notes.ios && state.save_checkpoint_failed) {
         ui.row (width: fill, wrap: true, gap: 8, justify: end) state.file_error_actions(ui);
       } else ui.dialog_footer () state.file_error_actions(ui);
     }

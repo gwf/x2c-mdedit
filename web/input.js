@@ -10,7 +10,7 @@ const mobile = {
 };
 
 // Focus during the tap, while Safari can still show its keyboard. Ignore
-// touches on the toolbars, a dialog or the strip beside the open sidebar.
+// touches on the toolbars, a dialog or the sidebar.
 let start;
 canvas.addEventListener('touchstart', event => {
   start = event.touches.length === 1 ? event.touches[0] : null;

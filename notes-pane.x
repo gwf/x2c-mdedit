@@ -55,7 +55,7 @@ typedef struct MdNoteTree {
 } MdNoteTree;
 
 class MdNotes struct {
-  bool open, overlay, picker, naming, naming_base, restore_scroll, collections_hidden, can_trash;
+  bool open, ios, picker, naming, naming_base, restore_scroll, collections_hidden, can_trash;
   int view, drawn_scroll;
   float scroll[MD_VIEW_COUNT];
   MdNoteTree library, pinned_folder;
@@ -67,7 +67,7 @@ class MdNotes struct {
   int drag_pin;
   char drag_pin_version[33];
   Symbol action;
-  float ratio, overlay_ratio, collection_height_limit;
+  float ratio, collection_height_limit;
   TextField folder, new_name;
   char *selected_location, *selected_name, *suggested_name;
   // naming_location is the folder that receives a new note; add_location is a
@@ -106,7 +106,7 @@ void MdNotes.close_pinned_folder(MdNotes pane) {
 
 MdNotes MdNotes.new(void) {
   MdNotes pane = xcalloc(1, sizeof *pane);
-  pane.overlay = md_phone();
+  pane.ios = md_phone();
   pane.ratio = 0.26f;
   pane.drawn_scroll = -1;
   pane.pins = MdPins.new();
@@ -690,7 +690,7 @@ static void MdNotes.folder_row(MdNotes pane, Ui ui, MdNoteNode node, int depth) 
   ui.box (width: fill, pad_left: depth * MD_NOTES_INDENT) {
     cui_rect rect = ui.get_rect(ui.make_id("row"));
     bool hovered = md_hovered(ui, rect);
-    bool tools = hovered || pane.overlay;
+    bool tools = hovered || pane.ios;
     if (hovered) pane.set_hint((node.open ? "Close “" : "Open “") + name + "”");
     ui.box (id: "row", width: fill)
     ui.item (row) {
@@ -735,7 +735,7 @@ static void MdNotes.note_row(MdNotes pane, Ui ui, MdNoteNode folder, MdNoteNode 
   ui.box (width: fill, pad_left: depth * MD_NOTES_INDENT) {
     cui_rect rect = ui.get_rect(ui.make_id("note"));
     bool hovered = md_hovered(ui, rect);
-    bool tools = hovered || pane.overlay;
+    bool tools = hovered || pane.ios;
     if (hovered && !active) pane.set_hint("Open “" + label + "”");
     ui.box (id: "note", width: fill)
     ui.item (row, selected: active) {

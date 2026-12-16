@@ -274,7 +274,7 @@ typedef struct MdEditor {
   MdClipboard clipboard;
   float document_top, document_bottom, toolbar_alpha;
   int toolbar_height;
-  bool has_toolbar, has_status, narrow_toolbar;
+  bool has_toolbar, has_status, narrow_toolbar, stacked_tools;
   MdSettingsSection settings_section;
   const MdFileMenu *file_menu;
   bool file_menu_open, ui_theme_control, save_button, sidebar_toggle, sidebar_toggled;
@@ -457,6 +457,9 @@ static void MdEditor.configure_frame(MdEditor e, Ui ui, String id,
   if (e.narrow_toolbar != narrow) ui.request_redraw();
   e.narrow_toolbar = narrow;
   int toolbar_height = (narrow && e.find_bar.open ? 73 : 42) + (ui.theme_get().control_sm > 30 ? 8 : 0);
+  e.stacked_tools = !e.sidebar_toggle && e.file_menu && !e.file_menu->count &&
+    pane_width < 96 + ui.theme_get().control_sm * 6;
+  if (e.stacked_tools) toolbar_height += ui.theme_get().control_md + 2;
   if (e.toolbar_height != toolbar_height) ui.request_redraw();
   e.toolbar_height = toolbar_height;
   if (e.appearance_open && (!e.has_toolbar || e.source_view || e.disabled)) {
@@ -1989,7 +1992,7 @@ static void draw_toolbar(MdEditor e, Ui ui) {
         bool narrow = e.narrow_toolbar;
         bool inline_find = find && !narrow;
         bool large = ui.theme_get().control_sm > 30;
-        bool tight = narrow && (large || ui.viewport_size().x < 342);
+        bool tight = narrow && (e.stacked_tools || large || ui.viewport_size().x < 342);
         ui.row (width: fill, height: (find && narrow ? 36 : 41) + (large ? 8 : 0),
                 pad_left: 6, pad_right: tight ? 6 : 18, gap: 2) {
           draw_sidebar_tool(e, ui);
@@ -2006,8 +2009,16 @@ static void draw_toolbar(MdEditor e, Ui ui) {
             }
             ui.spacer();
           }
-          if (!narrow || (!tight && !e.save_button)) md_tool_divider(ui);
-          draw_view_tools(e, ui);
+          if (!e.stacked_tools) {
+            if (!narrow || (!tight && !e.save_button)) md_tool_divider(ui);
+            draw_view_tools(e, ui);
+          }
+        }
+        if (e.stacked_tools) {
+          ui.row (width: fill, height: ui.theme_get().control_md + 2, gap: 2, align: center) {
+            ui.spacer();
+            draw_view_tools(e, ui);
+          }
         }
         if (find && narrow)
           ui.row (width: fill, height: 36, pad_left: 6, pad_right: 18, gap: 2)
