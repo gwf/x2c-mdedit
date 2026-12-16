@@ -39,9 +39,25 @@ canvas.addEventListener('touchend', event => {
     keys.focus({preventScroll:true});
 }, {passive:true});
 
-// SDL owns hardware shortcuts. The hidden field only submits software input.
-for (const type of ['keydown','keypress','keyup'])
-  keys.addEventListener(type, event => event.stopPropagation());
+// Keep text and composition in the software keyboard. Route physical shortcuts
+// and selection through the same canvas listeners as the desktop editor.
+for (const type of ['keydown','keyup']) {
+  keys.addEventListener(type, event => {
+    event.stopPropagation();
+    if (event.isComposing) return;
+    if (event.metaKey || event.ctrlKey || event.key.startsWith('Arrow') ||
+        ['Meta','Control','Shift','Home','End','Escape'].includes(event.key)) {
+      if (!canvas.dispatchEvent(new KeyboardEvent(type, event))) event.preventDefault();
+    }
+  });
+}
+keys.addEventListener('keypress', event => event.stopPropagation());
+for (const type of ['copy','paste','cut']) {
+  canvas.addEventListener(type, () => mobile.input?.(0));
+  keys.addEventListener(type, event => {
+    if (!canvas.dispatchEvent(new ClipboardEvent(type, event))) event.preventDefault();
+  });
+}
 const anchor = '\u200b';
 keys.onfocus = () => { keys.value = anchor; };
 function commit() {
@@ -77,8 +93,6 @@ canvas.addEventListener('keydown', event => {
   if (['KeyA','KeyS','KeyN','KeyO','KeyW','KeyQ'].includes(event.code) ||
       (event.code === 'KeyB' && event.shiftKey)) event.preventDefault();
 }, true);
-for (const type of ['copy','paste','cut'])
-  canvas.addEventListener(type, () => mobile.input?.(0));
 startEditor('./mdedit.js', {
   canvas, notice, mobile, memory64Required:false, name:appIdentity.name,
   arguments:[...(session ? ['--session', session] : []),
