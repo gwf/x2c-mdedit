@@ -1240,12 +1240,28 @@ static void MdApp.step_visit(MdApp state, int direction) {
   state.finish_visit();
 }
 
+// The installed editor starts at the document toolbar. Keep the clipboard,
+// contextual Edit commands and Settings shortcut without drawing a menu bar.
+static bool MdApp.settings_requested(MdApp state, Ui ui) {
+  AppMenu menu = state.menu;
+  if (!menu) return false;
+  if (!md_home_screen()) return menu.draw();
+  if (!menu.context_open) {
+    menu.available = x2cui_menu_available(menu);
+    menu.available_target = ui.focused_id();
+  }
+  menu.context_open = false;
+  bool requested = menu.settings;
+  menu.settings = false;
+  return requested || ui.shortcut(CUI_MOD_PRIMARY, CUI_KEY_COMMA);
+}
+
 void MdApp.draw(MdApp state, Ui ui) {
   state.poll();
   bool opening = state.session_phase == <ready>;
   state.install_session();
   state.finish_visit();
-  if (state.menu && state.menu.draw() && !state.file.dialog && !state.notes.picker)
+  if (state.settings_requested(ui) && !state.file.dialog && !state.notes.picker)
     state.editor.open_settings();
   // The preceding canvas must finish before its editor is released.
   bool replaced = state.file.replaced;
