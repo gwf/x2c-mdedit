@@ -9,20 +9,67 @@ const mobile = {
   }
 };
 
-// Focus during the tap, while Safari can still show its keyboard. Ignore
-// touches on the toolbars, a dialog or the sidebar.
-let start;
-canvas.addEventListener('touchstart', event => {
-  start = event.touches.length === 1 ? event.touches[0] : null;
-}, {passive:true});
-canvas.addEventListener('touchend', event => {
-  const p = event.changedTouches[0], paper = mobile.paper;
-  if (!start || !paper || Math.hypot(start.clientX-p.clientX, start.clientY-p.clientY) > 10) return;
-  const rect = canvas.getBoundingClientRect();
-  const x = p.clientX - rect.left, y = p.clientY - rect.top;
-  if (x >= paper.x && x < paper.x+paper.w && y >= paper.y && y < paper.y+paper.h)
-    keys.focus({preventScroll:true});
-}, {passive:true});
+// SDL turns a finger down into a mouse press. Defer that press on the
+// document and notes list so a swipe cannot select text or open a note.
+// Leave the divider, toolbar, dialogs and physical mouse on the native path.
+let gesture;
+function point(type, p, buttons = 0) {
+  canvas.dispatchEvent(new MouseEvent(type, {
+    bubbles:true, cancelable:true, clientX:p.clientX, clientY:p.clientY, buttons
+  }));
+}
+function press(g) {
+  g.mode = 'drag';
+  point('mousemove', g.start);
+  point('mousedown', g.start, 1);
+}
+function handleTouch(event) {
+  if (event.type === 'touchstart' && !gesture) {
+    const paper = mobile.paper;
+    if (!paper?.w || event.touches.length !== 1) return;
+    const p = event.touches[0], rect = canvas.getBoundingClientRect();
+    const x = p.clientX - rect.left, y = p.clientY - rect.top;
+    const documentArea = x >= paper.x + (paper.x ? 10 : 0) && x < paper.x + paper.w
+      && y >= paper.y && y < paper.y + paper.h;
+    const notes = x < paper.x - 10 && y >= 50;
+    if (!documentArea && !notes) return;
+    gesture = {start:p, last:p, documentArea, mode:'pending', time:performance.now()};
+  }
+  const g = gesture;
+  if (!g) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const p = Array.from(event.changedTouches).find(t => t.identifier === g.start.identifier);
+  if (!p) return;
+  if (event.type === 'touchstart') return;
+  if (event.type === 'touchmove') {
+    const dx = p.clientX - g.start.clientX, dy = p.clientY - g.start.clientY;
+    if (g.mode === 'pending') {
+      if (Math.hypot(dx, dy) < 8) return;
+      // Drag across a line directly, or hold before dragging across lines.
+      if (Math.abs(dx) > Math.abs(dy) || performance.now() - g.time >= 400) press(g);
+      else {
+        g.mode = 'scroll';
+        point('mousemove', g.start);
+      }
+    }
+    if (g.mode === 'drag') point('mousemove', p, 1);
+    // Keep the wheel over the original pane even if the swipe leaves it.
+    else canvas.dispatchEvent(new WheelEvent('wheel', {
+      bubbles:true, cancelable:true, clientX:g.start.clientX, clientY:g.start.clientY,
+      deltaY:(g.last.clientY - p.clientY) * 2
+    }));
+    g.last = p;
+  } else {
+    gesture = null;
+    const tap = event.type === 'touchend' && g.mode === 'pending';
+    if (tap) press(g);
+    if (g.mode === 'drag') point('mouseup', p);
+    if (tap && g.documentArea) keys.focus({preventScroll:true});
+  }
+}
+for (const type of ['touchstart','touchmove','touchend','touchcancel'])
+  canvas.addEventListener(type, handleTouch, {capture:true, passive:false});
 
 // Keep text and composition in the software keyboard. Route physical shortcuts
 // and selection through the same canvas listeners as the desktop editor.

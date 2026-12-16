@@ -14,6 +14,8 @@ The window has three parts:
 
 The optional **sidebar** on the left lists your notes. Its header and the toolbar line up as one header.
 
+On a touchscreen, swipe up or down in the document or the notes list to scroll. Drag across a line to select text. To select several lines, hold for half a second before dragging. Drag the divider to resize the sidebar.
+
 ## The toolbar
 
 From left to right, the toolbar has these controls:
@@ -25,7 +27,7 @@ From left to right, the toolbar has these controls:
 - **Bold**, **Italic**, **Strikethrough**, and **Inline code** format the selection.
 - **Link** adds, changes, or removes a link.
 - **Bulleted list**, **Numbered list**, and **Task list** change the current paragraph into a list item.
-- **Save** appears beside Copy Markdown when you have unsaved changes in the touch web editor. Tap it to save without closing the note.
+- **Save** stays beside Copy Markdown in the touch web editor. When you have unsaved changes, tap Save to save without closing the note. A check mark confirms the save.
 - **Copy Markdown** copies the whole note as Markdown.
 - **Settings** holds view options, writing checks, and Markdown themes.
 
