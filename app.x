@@ -719,7 +719,7 @@ static void MdApp.session_error(MdApp state, const char *message) {
     switching = true;
   }
   if (!switching && md_home_screen())
-    state.file.message(<draft-warning>, "Draft unsaved");
+    state.file.message(<draft-warn>, "Draft unsaved");
   else state.file.message(switching ? <error> : <warning>, String.new(message));
   if (switching) state.file.dialog = <error>;
   state.editor.restore_focus();
@@ -994,7 +994,7 @@ static void MdApp.poll_sessions(MdApp state) {
     slot.dirty = state.file.dirty();
     state.checkpoint_view = state.submitted_view;
     state.checkpoint_save = state.submitted_save;
-    if (state.file.status_kind == <draft-warning>) state.file.message(0, NULL);
+    if (state.file.status_kind == <draft-warn>) state.file.message(0, NULL);
     state.checkpoint_forked = false;
     if (state.checkpointing_save && state.file.phase == <intent>) state.file.submit_save();
   }
@@ -1382,7 +1382,7 @@ String MdApp.footer_status(MdApp state, double now) {
   if (state.session_action) return "Switching notes…";
   if (file.dialog == <error> || file.dialog == <conflict> || file.status_kind == <error>)
     return String.new(file.status);
-  if (file.status_kind == <warning> || file.status_kind == <draft-warning>) return String.new(file.status);
+  if (file.status_kind == <warning> || file.status_kind == <draft-warn>) return String.new(file.status);
   if (md_home_screen() && file.dirty() && (!state.sessions_enabled ||
       (state.session_needs_checkpoint() && !session_small(state.editor)))) return "Save manually";
   if (state.style_warning)
