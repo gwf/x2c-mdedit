@@ -60,15 +60,15 @@ void md_mobile_input(cui_ctx *ui, char *text, int action) {
     cui_request_redraw(ui);
 }
 
-EM_JS(void, md_input_area, (cui_ctx *ui, float left, float top, float width, float height), {
+EM_JS(void, md_input_area, (cui_ctx *ui, float left, float top, float width, float height, float collection_divider), {
     const mobile = Module['mobile'];
     if (!mobile) return;
     if (!mobile.input) mobile.input = (action, text) =>
         _md_mobile_input(ui, text ? BigInt(stringToNewUTF8(text)) : 0n, action);
-    mobile.area(left, top, width, height);
+    mobile.area(left, top, width, height, collection_divider);
 });
 
-void md_mobile_frame(cui_ctx *ui, cui_rect paper) {
-    md_input_area(ui, paper.x, paper.y, paper.w, paper.h);
+void md_mobile_frame(cui_ctx *ui, cui_rect paper, float collection_divider) {
+    md_input_area(ui, paper.x, paper.y, paper.w, paper.h, collection_divider);
 }
 #endif

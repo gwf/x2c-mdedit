@@ -1729,7 +1729,7 @@ static bool md_painted_tool(Ui ui, String name, bool selected,
 static bool draw_copy_tool(MdEditor e, Ui ui) {
   bool recent = ui.time() < e.copied_until;
   bool clicked = glyph_button(ui, recent ? CUI_ICON_CHECK : CUI_ICON_COPY,
-    recent ? "Copied" : "Copy Markdown", false, !e.document.source.length, recent);
+    "Copy Markdown", false, !e.document.source.length, recent);
   if (recent) ui.request_wakeup(e.copied_until - ui.time());
   if (!clicked) return false;
   clear_clipboard(e.clipboard);
@@ -2007,7 +2007,7 @@ static void draw_view_tools(MdEditor e, Ui ui) {
   }
   if (e.save_enabled) e.saved_until = 0;
   bool recent = ui.time() < e.saved_until;
-  if (glyph_button(ui, recent ? CUI_ICON_CHECK : CUI_ICON_SAVE, recent ? "Saved" : "Save",
+  if (glyph_button(ui, recent ? CUI_ICON_CHECK : CUI_ICON_SAVE, "Save",
       false, !e.save_enabled || e.disabled || e.read_only, recent)) e.file_action = <save>;
   if (recent) ui.request_wakeup(e.saved_until - ui.time());
   e.save_control = ui.last_rect();

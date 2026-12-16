@@ -3,8 +3,8 @@ const main = document.querySelector('main');
 const mobile = {
   phone: /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
-  area(x, y, w, h) {
-    this.paper = {x,y,w,h};
+  area(x, y, w, h, collectionDivider) {
+    this.paper = {x,y,w,h,collectionDivider};
     if (!w && document.activeElement === keys) canvas.focus({preventScroll:true});
   }
 };
@@ -35,6 +35,9 @@ function handleTouch(event) {
     // The editor extends to the right edge. Dialog inputs do not.
     const divider = paper.x > 0 && paper.x + paper.w >= rect.width - 2 &&
       Math.abs(x - paper.x) <= 16 ? rect.left + paper.x - 1 : 0;
+    // Keep vertical drags on the horizontal split out of list scrolling.
+    if (notes && !divider && paper.collectionDivider &&
+        Math.abs(y - paper.collectionDivider) <= 4) return;
     if (!documentArea && !notes && !divider) return;
     gesture = {start:p, last:p, divider, documentArea, mode:'pending', time:performance.now()};
   }
