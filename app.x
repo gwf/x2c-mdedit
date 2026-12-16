@@ -721,7 +721,7 @@ static void MdApp.session_error(MdApp state, const char *message) {
     state.save_checkpoint_failed = true;
     switching = true;
   }
-  if (!switching && md_home_screen())
+  if (!switching && md_browser())
     state.file.message(<draft-warn>, "Draft unsaved");
   else state.file.message(switching ? <error> : <warning>, String.new(message));
   if (switching) state.file.dialog = <error>;
@@ -1240,12 +1240,12 @@ static void MdApp.step_visit(MdApp state, int direction) {
   state.finish_visit();
 }
 
-// The installed editor starts at the document toolbar. Keep the clipboard,
+// The web editor starts at the document toolbar. Keep the clipboard,
 // contextual Edit commands and Settings shortcut without drawing a menu bar.
 static bool MdApp.settings_requested(MdApp state, Ui ui) {
   AppMenu menu = state.menu;
   if (!menu) return false;
-  if (!md_home_screen()) return menu.draw();
+  if (!md_browser()) return menu.draw();
   if (!menu.context_open) {
     menu.available = x2cui_menu_available(menu);
     menu.available_target = ui.focused_id();
@@ -1375,7 +1375,7 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (state.sessions_enabled) state.schedule_checkpoint(ui, now);
   if (state.window) {
     state.publish_title();
-    if (md_home_screen()) {
+    if (md_browser()) {
       bool editing = !(phone && navigation) && !state.editor.dialog_open()
         && !state.menu.presenting() && !state.session_action;
       cui_rect paper = state.editor.viewport;
@@ -1406,7 +1406,7 @@ String MdApp.footer_status(MdApp state, double now) {
   if (file.dialog == <error> || file.dialog == <conflict> || file.status_kind == <error>)
     return String.new(file.status);
   if (file.status_kind == <warning> || file.status_kind == <draft-warn>) return String.new(file.status);
-  if (md_home_screen() && file.dirty() && (!state.sessions_enabled ||
+  if (md_browser() && file.dirty() && (!state.sessions_enabled ||
       (state.session_needs_checkpoint() && !session_small(state.editor)))) return "Save manually";
   if (state.style_warning)
     return "Styles could not be loaded. Saving a style replaces the unreadable catalog.";

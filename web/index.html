@@ -8,11 +8,17 @@
 <style>
 html,body { margin:0; height:100%; overflow:hidden; background:#fff; }
 @media (prefers-color-scheme: dark) { html,body { background:#121212; color:#f2f2f2; } }
-canvas { width:100%; height:100%; display:block; outline:none; }
+main { position: fixed; inset: 0; }
+  canvas { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+  #keys { position: fixed; inset: 0 auto auto 0; opacity: 0; width: 1px; height: 1px;
+    font-size: 16px; pointer-events: none; }
 #notice { position:fixed; inset:0; padding:24px; overflow:auto; background:Canvas; color:CanvasText; font:16px system-ui; }
 #notice textarea { width:100%; max-width:52em; box-sizing:border-box; }
 </style>
-<canvas id="canvas" tabindex="0" aria-label="Markdown editor"></canvas>
+<main>
+  <canvas id="canvas" tabindex="0" aria-label="Markdown editor"></canvas>
+  <textarea id="keys" aria-label="Markdown input" tabindex="-1" autocapitalize="sentences" spellcheck="false"></textarea>
+</main>
 <div id="notice" role="status">Loading MDEdit...</div>
 <script type="module">
 import {showAppFailure, watchWasmFailures} from './app-support.js';
@@ -28,16 +34,17 @@ const welcome = !file && query.has('welcome');
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
 const notice = document.querySelector('#notice');
 document.title = 'MDEdit';
+/* input */
 watchWasmFailures(notice, appIdentity);
 canvas.addEventListener('keydown', event => {
   // Document commands cancel the browser action; SDL still receives the key.
   if (event.altKey || event.metaKey === event.ctrlKey) return;
-  if (['KeyS', 'KeyN', 'KeyO', 'KeyW', 'KeyQ'].includes(event.code) ||
+  if (['KeyA', 'KeyS', 'KeyN', 'KeyO', 'KeyW', 'KeyQ'].includes(event.code) ||
       (event.code === 'KeyB' && event.shiftKey))
     event.preventDefault();
 }, true);
 startEditor(`./mdedit.js?v=${build}`, {
-  canvas, notice, name: appIdentity.name,
+  canvas, notice, mobile, memory64Required:false, name: appIdentity.name,
   onFailure(message, cause) { showAppFailure(notice, appIdentity, message, cause); },
   arguments: [...(file ? ['--file', file] : []), ...(session ? ['--session', session] : []),
               ...(welcome ? ['--welcome'] : []),

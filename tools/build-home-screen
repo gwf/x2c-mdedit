@@ -40,6 +40,8 @@ for name in ('app-icon.png', 'app-support.js', 'app-identity.js', 'md-host.js',
     shutil.copyfile(public / name, staged / name)
 for name in ('index.html', 'app.js'):
     shutil.copyfile(src / 'web/home-screen' / name, staged / name)
+script = staged / 'app.js'
+script.write_text(script.read_text().replace('/* input */', (src / 'web/input.js').read_text()))
 manifest = json.loads((public / 'app.webmanifest').read_text())
 manifest['scope'] = './'
 manifest['background_color'] = '#f6f7fa'

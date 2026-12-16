@@ -7,7 +7,7 @@ EM_JS_DEPS(md_browser_route, "$UTF8ToString");
 EM_JS(void, md_browser_route, (const char *name, const char *session), {
     const file = name ? UTF8ToString(Number(name)) : null;
     const sessionId = session ? UTF8ToString(Number(session)) : null;
-    if (Module['mobile']) {
+    if (Module['mobile']?.route) {
         Module['mobile'].route(sessionId);
         return;
     }
@@ -24,12 +24,12 @@ void md_document_route(const char *name, const char *session) { md_browser_route
 void md_document_route(const char *name, const char *session) { (void)name; (void)session; }
 #endif
 
-#if defined(__EMSCRIPTEN__) && defined(MDEDIT_HOME_SCREEN)
+#ifdef __EMSCRIPTEN__
 #include <SDL.h>
 #include <stdlib.h>
 EM_JS_DEPS(md_mobile, "$UTF8ToString,$stringToNewUTF8");
 
-EM_JS(bool, md_phone, (void), { return Module['mobile'].phone; });
+EM_JS(bool, md_phone, (void), { return !!Module['mobile']?.phone; });
 
 /* Pass committed text through the same queue as the desktop editor. */
 EMSCRIPTEN_KEEPALIVE
@@ -49,6 +49,7 @@ void md_mobile_input(cui_ctx *ui, char *text, int action) {
 
 EM_JS(void, md_input_area, (cui_ctx *ui, float left, float top, float width, float height), {
     const mobile = Module['mobile'];
+    if (!mobile) return;
     if (!mobile.input) mobile.input = (action, text) =>
         _md_mobile_input(ui, text ? BigInt(stringToNewUTF8(text)) : 0n, action);
     mobile.area(left, top, width, height);
