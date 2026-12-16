@@ -133,6 +133,7 @@ typedef struct MdEditorOptions {
   bool ui_theme_control; // parent handles result.ui_theme (<light> or <dark>)
   String file_name, status_text; // Optional host text, borrowed during draw.
   bool host_status; // Host supplies even an empty status instead of automatic Saved/Modified.
+  bool save_button; // Request <save> through file_action beside Copy Markdown.
   bool sidebar_toggle; // Draws a Show sidebar button first in the command bar.
   const MdReviewMenu *review_menu; // Optional review content for this frame.
   const MdReviewEdit *review_edit; // Borrow one approved decision for this draw only.
@@ -276,7 +277,7 @@ typedef struct MdEditor {
   bool has_toolbar, has_status, narrow_toolbar;
   MdSettingsSection settings_section;
   const MdFileMenu *file_menu;
-  bool file_menu_open, ui_theme_control, sidebar_toggle, sidebar_toggled;
+  bool file_menu_open, ui_theme_control, save_button, sidebar_toggle, sidebar_toggled;
   Symbol file_action, ui_theme;
   cui_rect rect, viewport, frame_rect;
   bool focus, reveal;
@@ -448,10 +449,11 @@ static void MdEditor.configure_frame(MdEditor e, Ui ui, String id,
   e.file_menu = options.file_menu;
   e.ui_theme_control = options.ui_theme_control;
   e.sidebar_toggle = options.sidebar_toggle;
+  e.save_button = options.save_button;
   float pane_width = ui.viewport_size().x;
   if (e.rect.w > 0) pane_width = fminf(pane_width, e.rect.w);
   else if (options.width.kind == CUI_SIZE_FIXED) pane_width = fminf(pane_width, options.width.value);
-  bool narrow = pane_width < MD_TOOLBAR_NARROW_WIDTH;
+  bool narrow = pane_width < MD_TOOLBAR_NARROW_WIDTH + (e.save_button ? 54 : 0);
   if (e.narrow_toolbar != narrow) ui.request_redraw();
   e.narrow_toolbar = narrow;
   int toolbar_height = narrow && e.find_bar.open ? 73 : 42;
@@ -645,7 +647,7 @@ bool MdEditor.find(MdEditor e, String query) {
 static void paint(Ui ui, cui_rect area, void *user) {
   MdEditor editor = *(MdEditor *)user;
   editor.rect = area;
-  if (editor.has_toolbar && editor.narrow_toolbar != (area.w < MD_TOOLBAR_NARROW_WIDTH))
+  if (editor.has_toolbar && editor.narrow_toolbar != (area.w < MD_TOOLBAR_NARROW_WIDTH + (editor.save_button ? 54 : 0)))
     ui.request_redraw();
   bool resized = fabsf(area.w - editor.layout.width) > 1;
   if (resized || MdEditor.layout_stale(editor)) {
@@ -1960,6 +1962,8 @@ static void draw_find_row(MdEditor e, Ui ui, cui_size width) {
 }
 
 static void draw_view_tools(MdEditor e, Ui ui) {
+  if (e.save_button && ui.button("Save", size: sm, variant: primary, width: 52,
+      disabled: e.disabled || e.read_only)) e.file_action = <save>;
   if (draw_copy_tool(e, ui)) {
     e.request_focus();
     e.reveal = false;
@@ -1996,7 +2000,7 @@ static void draw_toolbar(MdEditor e, Ui ui) {
             }
             ui.spacer();
           }
-          md_tool_divider(ui);
+          if (!narrow || !e.save_button) md_tool_divider(ui);
           draw_view_tools(e, ui);
         }
         if (find && narrow)

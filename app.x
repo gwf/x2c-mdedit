@@ -891,7 +891,8 @@ static void MdApp.finish_catalog(MdApp state, int status) {
     if (state.sessions && !state.notes.overlay) state.notes.open = true;
   } else {
     state.sessions_enabled = false;
-    state.file.message(<warning>, "Session storage is unavailable. Save changes before switching notes.");
+    state.file.message(<warning>, state.touch ? "Draft storage unavailable" :
+      "Session storage is unavailable. Save changes before switching notes.");
   }
   md_session_close(state.session_op); state.session_op = NULL;
   state.session_phase = 0;
@@ -1448,12 +1449,8 @@ String MdApp.footer_status(MdApp state, double now) {
   if (file.dialog == <error> || file.dialog == <conflict> || file.status_kind == <error>)
     return String.new(file.status);
   if (file.status_kind == <warning> || file.status_kind == <draft-warn>) return String.new(file.status);
-  if (md_browser() && file.dirty()) {
-    if (state.touch) {
-      if (state.recovered_draft || !file.store || !file.name) return "Save manually";
-    } else if (!state.sessions_enabled ||
-        (state.session_needs_checkpoint() && !session_small(state.editor))) return "Save manually";
-  }
+  if (md_browser() && !state.touch && file.dirty() && (!state.sessions_enabled ||
+      (state.session_needs_checkpoint() && !session_small(state.editor)))) return "Save manually";
   if (state.style_warning)
     return "Styles could not be loaded. Saving a style replaces the unreadable catalog.";
   if (state.proof.automatic && state.proof.coedit.mode == <inspect>) {
@@ -1612,11 +1609,7 @@ static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
     }
     cui_theme *theme = ui.theme_get();
     ui.box (width: fill, height: 1, bg: border_subtle) { }
-    float inset = md_browser() ? 8 : 16;
-    ui.row (id: "rail-status", width: fill, height: 31, pad_left: inset, pad_right: inset) {
-      if (md_browser() && ui.button("Save", size: sm, variant: primary,
-          disabled: disabled || busy || pane.naming || !state.file.dirty()))
-        pane.action = <save>;
+    ui.row (id: "rail-status", width: fill, height: 31, pad_left: 16, pad_right: 16) {
       ui.text(hint, width: fill, nowrap: true, align: center,
               size: theme.text_sm, color: text_muted);
     }
@@ -1876,6 +1869,7 @@ static void MdApp.draw_notes(MdApp state, Ui ui) {
   // File commands live in the sidebar, so the editor shows no File menu.
   MdFileMenu menu = {NULL, 0};
   state.options.file_menu = &menu;
+  state.options.save_button = state.touch && state.file.dirty() && !state.file.busy();
   if (!state.editor.appearance_open) state.writing_settings = false;
   state.options.settings_section = (MdSettingsSection){writing_section, state, state.writing_settings};
   state.options.sidebar_toggle = !state.notes.open || state.notes.overlay;
