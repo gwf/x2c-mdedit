@@ -25,10 +25,11 @@ From left to right, the toolbar has these controls:
 - **Bold**, **Italic**, **Strikethrough**, and **Inline code** format the selection.
 - **Link** adds, changes, or removes a link.
 - **Bulleted list**, **Numbered list**, and **Task list** change the current paragraph into a list item.
+- **Save** appears beside Copy Markdown when you have unsaved changes in the touch web editor. Tap it to save without closing the note.
 - **Copy Markdown** copies the whole note as Markdown.
 - **Settings** holds view options, writing checks, and Markdown themes.
 
-When the window is narrower than 600 points, the formatting controls collapse into one **Format** button. Its menu starts with a row of icons for the marks, Link, and the lists. The block types follow as a list.
+When space is limited, the formatting controls collapse into one **Format** button. Its menu starts with a row of icons for the marks, Link, and the lists. The block types follow as a list.
 
 If **Pinned** is off in Settings, the toolbar fades when the pointer leaves it. Move the pointer back to the top of the window to show it again.
 
@@ -132,6 +133,8 @@ The **View** row has three toggles:
 - **Source** shows the Markdown source.
 - **Dark** uses the dark interface theme.
 
+In the touch web editor, choose **Settings** and select **Small**, **Default**, or **Large** under **Control size**. This changes button sizes without changing the note’s text size.
+
 **Markdown Theme** lists **Default** and your saved styles. Choose **Custom…** to open the style editor. Changes preview while you make them.
 
 The style editor has three tabs:
@@ -146,7 +149,7 @@ Enter a name and choose **Save style** to keep the style. **Auto** restores a th
 
 The sidebar shows the selected collection. The editor's first toolbar button shows the sidebar. Command-Shift-B shows or hides it. Drag the sidebar edge to change its width.
 
-The sidebar header has these controls, from left to right:
+The sidebar header has these controls. On touchscreens, **Hide sidebar** is on the left and **Show or hide collections** is on the right.
 
 - **Show or hide collections** opens or closes the collection picker.
 - **Back** and **Forward** step through folders and documents you have visited.
@@ -177,11 +180,15 @@ A dot beside a note means it has unsaved changes.
 - Command-S saves. Command-Shift-S saves under a new name.
 - Command-W closes the note.
 
-If a note has unsaved changes, MDEdit asks whether to save, discard, or cancel before it opens, creates, or closes another note.
+In the touch web editor, tap **+** beside **Notes**, enter a name and press Return to create a Markdown file. MDEdit adds the .md extension if needed.
+
+For new and existing named notes, the touch web editor starts a save after a 1.5-second pause or five seconds of continuous edits. Wait for the save to finish before leaving. Tap **Save** to save immediately. If MDEdit restores an unsaved draft, review it and tap **Save** yourself. A recovery draft is separate from the saved file.
+
+Closing a modified note gives you a choice to save, discard, or cancel.
 
 If another program changes a file after you open it, Save stops and offers Save As. Your text stays in the editor.
 
-In the browser, notes are stored in this browser for this site. They are not files on your computer. Clearing site data removes them. The address bar shows `?file=` with the open note's name, so a reload or bookmark reopens it.
+In the browser, notes are stored in this browser for this site. They are not files on your computer. Clearing site data removes them. The Home Screen app and the ordinary web editor use separate libraries.
 
 ## Supported Markdown
 
