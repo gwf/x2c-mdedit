@@ -191,7 +191,8 @@ static void check_pins(MdApp app, Offscreen screen, String folder) {
   cui_id selected_note = pane.target;
   click_sidebar(screen, pane.reload_control, CUI_MOUSE_LEFT);
   frame(app, screen);
-  for (int i = 0; i < 300 && !pane.tree().root.loaded; i++) {
+  // The click queues the reload before the next frame replaces the old root.
+  for (int i = 0; i < 300 && (pane.tree().pending_folder || !pane.tree().root.loaded); i++) {
     frame(app, screen);
     md_document_test_pause();
   }
