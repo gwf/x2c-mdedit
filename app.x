@@ -1304,8 +1304,11 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (state.touch) {
     // Keep document metrics independent of the size of touch targets.
     cui_theme *theme = ui.theme_get();
-    theme.control_sm = state.control_size;
-    theme.control_md = state.control_size == 40 ? 42 : state.control_size == 26 ? 32 : 36;
+    // The embedded guide can be narrower than the phone. Reserve space for
+    // Save, seven tools, gaps and padding even before the first edit.
+    float fit = fmaxf(26, floorf((ui.viewport_size().x - 82) / 7));
+    theme.control_sm = fminf(state.control_size, fit);
+    theme.control_md = fminf(state.control_size == 40 ? 42 : state.control_size == 26 ? 32 : 36, fit + 2);
   }
   state.poll();
   bool opening = state.session_phase == <ready>;

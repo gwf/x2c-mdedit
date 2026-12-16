@@ -1989,15 +1989,16 @@ static void draw_toolbar(MdEditor e, Ui ui) {
         bool narrow = e.narrow_toolbar;
         bool inline_find = find && !narrow;
         bool large = ui.theme_get().control_sm > 30;
+        bool tight = narrow && (large || ui.viewport_size().x < 342);
         ui.row (width: fill, height: (find && narrow ? 36 : 41) + (large ? 8 : 0),
-                pad_left: 6, pad_right: large && narrow ? 6 : 18, gap: 2) {
+                pad_left: 6, pad_right: tight ? 6 : 18, gap: 2) {
           draw_sidebar_tool(e, ui);
           draw_file_menu(e, ui);
           draw_history_tools(e, ui);
           draw_find_tool(e, ui);
           if (inline_find) draw_find_row(e, ui, CUI_FILL);
           else {
-            if (!large || !narrow) md_tool_divider(ui);
+            if (!tight) md_tool_divider(ui);
             e.format_control = (cui_rect){0};
             ui.disabled (e.disabled || e.read_only) {
               if (narrow) draw_format_menu(e, ui);
@@ -2005,7 +2006,7 @@ static void draw_toolbar(MdEditor e, Ui ui) {
             }
             ui.spacer();
           }
-          if (!narrow || (!large && !e.save_button)) md_tool_divider(ui);
+          if (!narrow || (!tight && !e.save_button)) md_tool_divider(ui);
           draw_view_tools(e, ui);
         }
         if (find && narrow)
