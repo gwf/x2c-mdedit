@@ -520,6 +520,7 @@ static void MdEditor.layout_view(MdEditor e, Ui ui, float width) {
 
 // Text fills the pane between the side paddings.
 module void MdLayout.set_width(MdLayout &layout, float width, float padding) {
+  if (width < 300) padding = fminf(padding, 6);
   layout.width = width;
   layout.text_width = fmaxf(8, width - 2 * padding);
   layout.text_left = padding;
@@ -2108,6 +2109,20 @@ static void draw_status_bar(MdEditor e, Ui ui, MdEditorOptions options, bool cha
   cui_theme *theme = ui.theme_get();
   float region = fmaxf(0, (e.rect.w - 48) / 3);
   ui.box (width: fill, height: 1, bg: border_subtle) { }
+  // A narrow pane has room for one line. Give save feedback priority.
+  if (e.rect.w < 340) {
+    ui.row (id: "editor-status", width: fill, height: 31, pad_left: 6, pad_right: 6) {
+      if (status && status.len()) {
+        ui.text(status, width: fill, nowrap: true, size: theme.text_sm, color: text_secondary);
+      } else {
+        ui.text(String.format("Ln %d, Col %d", line, column), width: fill, nowrap: true,
+          size: theme.text_sm, color: text_secondary);
+        ui.text(String.format("%d words", words), width: fill, nowrap: true, align: right,
+          size: theme.text_sm, color: text_secondary);
+      }
+    }
+    return;
+  }
   ui.row (id: "editor-status", width: fill, height: 31,
           pad_left: 16, pad_right: 16, gap: 8) {
     ui.row (id: "footer-left", width: region, gap: 8, clip: true) {

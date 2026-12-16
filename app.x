@@ -1334,7 +1334,10 @@ void MdApp.draw(MdApp state, Ui ui) {
     if (state.touch || state.notes.ios) {
       // Leave room to drag the divider even on a narrow screen.
       min_editor = fminf(144, fmaxf(0, available - 170));
-      min_rail = fminf(fmaxf(180, 5 * ui.theme_get().control_sm + 20),
+      // On phones keep all five touch targets and reclaim the gaps for text.
+      bool tight = md_browser() && available < 480;
+      float tools = 5 * ui.theme_get().control_sm;
+      min_rail = fminf(tight ? fmaxf(160, tools + 10) : fmaxf(180, tools + 20),
                        fmaxf(0, available - min_editor - 16));
     } else if (available < min_rail + min_editor) {
       min_rail = available * 180 / 740;
@@ -1572,9 +1575,11 @@ static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
   ui.id ("notes-rail")
   ui.column (width: fill, height: fill, gap: 0, bg: surface,
       max_width: width) {
+    bool tight = state.touch && md_browser() && width < 5 * ui.theme_get().control_sm + 16;
     ui.column (id: "rail-toolbar", width: fill, height: height, bg: surface, gap: 0) {
       ui.disabled (disabled)
-      ui.row (width: fill, height: height > 50 ? 36 : height - 1, pad_left: 6, pad_right: 6, gap: 2) {
+      ui.row (width: fill, height: height > 50 ? 36 : height - 1,
+          pad_left: tight ? 3 : 6, pad_right: tight ? 3 : 6, gap: tight ? 0 : 2) {
         md_rail_toggle(ui, pane, state.touch);
         if (md_app_tool(ui, CUI_ICON_ARROW_LEFT, "Back", false, state.visit_in_direction(-1) < 0))
           pane.action = <back>;
