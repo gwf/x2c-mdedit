@@ -258,6 +258,8 @@ def web(name, units, browser=False):
             (directory / (name + '.html')).write_text(html.replace('document-tests.js', name + '.js'))
         else:
             html = (ROOT / 'web/index.html').read_text()
+            if '-sMEMORY64=2' not in os.environ.get('EMCC_CFLAGS', '').split():
+                html = html.replace('memory64Required:false', 'memory64Required:true')
             html = html.replace('/* input */', (ROOT / 'web/input.js').read_text())
             (directory / 'index.html').write_text(html.replace('@MD_EDIT_BUILD@', build_id))
         shutil.copy(EDITOR_PACKAGE / 'web/md-host.js', directory)

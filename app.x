@@ -1017,6 +1017,10 @@ static void MdApp.install_session(MdApp state) {
   state.file.close();
   state.editor.close();
   state.file = state.staged_file; state.staged_file = NULL;
+  // A draft can predate a successful save when checkpoint storage failed.
+  // Surface the existing Save As path before the draft looks like the file.
+  if (md_browser() && state.file.resume_version && state.file.version)
+    state.file.dialog = <conflict>;
   state.file.protect_save = true;
   state.proof.reset();
   state.editor = state.staged_editor; state.staged_editor = NULL;
@@ -1953,7 +1957,7 @@ static cui_rect MdApp.draw_file_dialog(MdApp state, Ui ui) {
   } else {
     ui.dialog (dialog == <conflict> ? "File changed" : "File operation failed", open, width: 520) {
       ui.text(String.new(file.status));
-      if (dialog == <conflict>) ui.text("Your document was kept. Use Save As to choose a destination.");
+      if (dialog == <conflict> && !file.resume_version) ui.text("Your document was kept. Use Save As to choose a destination.");
       if (state.notes.overlay && state.save_checkpoint_failed) {
         ui.row (width: fill, wrap: true, gap: 8, justify: end) state.file_error_actions(ui);
       } else ui.dialog_footer () state.file_error_actions(ui);
