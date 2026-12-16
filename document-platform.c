@@ -29,6 +29,9 @@ void md_document_route(const char *name, const char *session) { (void)name; (voi
 #include <stdlib.h>
 EM_JS_DEPS(md_mobile, "$UTF8ToString,$stringToNewUTF8");
 
+EM_JS(bool, md_touch, (void), {
+    return !!Module['mobile'] && navigator.maxTouchPoints > 0;
+});
 EM_JS(bool, md_phone, (void), { return !!Module['mobile']?.phone; });
 
 /* Pass committed text through the same queue as the desktop editor. */

@@ -57,6 +57,7 @@ const unsigned char *md_session_body(MdSessionOp *op, size_t *size) {
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include "platform.h"
 
 EM_JS(int, md_session_id, (char *destination), {
     try {
@@ -86,7 +87,7 @@ EMSCRIPTEN_KEEPALIVE void md_session_web_finish(MdSessionOp *op, int status) {
 }
 
 EM_JS(void, submit, (MdSessionOp *op, int verb, const char *key, const char *expected,
-    char *version, const void *meta, size_t meta_len, const void *body, size_t body_len, int trash), {
+    char *version, const void *meta, size_t meta_len, const void *body, size_t body_len, int trash, int installed), {
     const id = UTF8ToString(Number(key));
     const pins = id === 'pins';
     const maxBody = (pins ? 1 : 512) * 1024 * 1024;
@@ -117,7 +118,7 @@ EM_JS(void, submit, (MdSessionOp *op, int verb, const char *key, const char *exp
         return at;
     };
     try {
-        const prefix = Module['mobile'] ? 'MDEdit.offline.' : 'MDEdit.';
+        const prefix = installed ? 'MDEdit.offline.' : 'MDEdit.';
         const request = indexedDB.open(prefix + (trash ? 'trash.v1' : pins ? 'pins.v1' : 'sessions.v1'), 1);
         request.onblocked = () => complete(4);
         request.onupgradeneeded = () => {
@@ -215,7 +216,7 @@ EM_JS(void, submit, (MdSessionOp *op, int verb, const char *key, const char *exp
 
 static void start(MdSessionOp *op) {
     submit(op, op->action, op->id, op->expected, op->version,
-        op->metadata, op->metadata_size, op->body, op->body_size, op->trash);
+        op->metadata, op->metadata_size, op->body, op->body_size, op->trash, md_home_screen());
 }
 
 #else

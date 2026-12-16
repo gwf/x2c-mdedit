@@ -3,10 +3,11 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include "platform.h"
 
-EM_JS(char *, read_browser_styles, (int *status), {
+EM_JS(char *, read_browser_styles, (int *status, int installed), {
     try {
-        const text = localStorage.getItem(Module['mobile'] ? 'md-edit.offline.styles.v1' : 'md-edit.styles.v1');
+        const text = localStorage.getItem(installed ? 'md-edit.offline.styles.v1' : 'md-edit.styles.v1');
         HEAP32[Number(status) >> 2] = text === null ? 0 : 1;
         return text === null ? 0n : BigInt(stringToNewUTF8(text));
     } catch (error) {
@@ -17,7 +18,7 @@ EM_JS(char *, read_browser_styles, (int *status), {
 
 int md_legacy_styles(char **text) {
     int status = 0;
-    *text = read_browser_styles(&status);
+    *text = read_browser_styles(&status, md_home_screen());
     return status;
 }
 

@@ -23,8 +23,10 @@ static inline bool md_home_screen(void) { return false; }
 #endif
 #ifdef __EMSCRIPTEN__
 bool md_phone(void);
+bool md_touch(void);
 void md_mobile_frame(cui_ctx *ui, cui_rect paper);
 #else
+static inline bool md_touch(void) { return false; }
 static inline bool md_phone(void) { return false; }
 static inline void md_mobile_frame(cui_ctx *ui, cui_rect paper) {
     (void)ui; (void)paper;
