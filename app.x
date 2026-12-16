@@ -731,6 +731,9 @@ static void MdApp.session_error(MdApp state, const char *message) {
 void MdApp.save_without_checkpoint(MdApp state) {
   if (!state.save_checkpoint_failed || state.file.busy()) return;
   state.save_checkpoint_failed = false;
+  // Skip only the failed pre-save checkpoint. The installed editor reopens
+  // the session, so let the normal post-save checkpoint record the new file.
+  if (md_home_screen()) state.checkpoint_failed = false;
   state.file.dialog = 0;
   state.file.submit_save();
 }
