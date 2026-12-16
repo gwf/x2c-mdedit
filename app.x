@@ -1351,7 +1351,7 @@ void MdApp.draw(MdApp state, Ui ui) {
   }
   if (navigation != state.notes.open) ui.request_redraw();
   if (replaced || (opening && md_home_screen())) state.editor.request_focus();
-  state.draw_file_dialog(ui);
+  cui_rect file_field = state.draw_file_dialog(ui);
   state.notes.draw_picker(ui);
   state.record_visit();
   if (state.file.replaced || state.result.changed) ui.request_redraw();
@@ -1360,13 +1360,14 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (state.window) {
     state.publish_title();
     if (md_home_screen()) {
-      bool editing = !(phone && navigation) && !state.file.dialog && !state.editor.dialog_open()
+      bool editing = !(phone && navigation) && !state.editor.dialog_open()
         && !state.menu.presenting() && !state.session_action;
       cui_rect paper = state.editor.viewport;
       paper.y += state.editor.toolbar_height;
       paper.h -= state.editor.toolbar_height + 32;
-      if (!editing) paper = (cui_rect){0};
-      md_mobile_frame(ui, state.notes.naming ? state.notes.name_field : paper);
+      if (state.file.dialog) md_mobile_frame(ui, file_field);
+      else if (state.notes.naming) md_mobile_frame(ui, state.notes.name_field);
+      else md_mobile_frame(ui, editing ? paper : (cui_rect){0});
     }
   }
   if (state.exit) state.exit.set_unsaved(state.exit_pending_changes());
@@ -1842,15 +1843,29 @@ static void MdApp.draw_notes(MdApp state, Ui ui) {
   }
 }
 
-static void MdApp.draw_file_dialog(MdApp state, Ui ui) {
+static void MdApp.file_error_actions(MdApp state, Ui ui) {
   MdFile file = state.file;
+  bool conflict = file.dialog == <conflict>;
+  if (ui.button("Keep editing")) {
+    state.close_note = false;
+    state.save_checkpoint_failed = false;
+    file.cancel();
+  }
+  if (conflict && ui.button("Save As")) file.choose(<save>);
+  if (state.save_checkpoint_failed && ui.button("Save without recovery checkpoint"))
+    state.save_without_checkpoint();
+}
+
+static cui_rect MdApp.draw_file_dialog(MdApp state, Ui ui) {
+  MdFile file = state.file;
+  cui_rect field = {0};
   Symbol dialog = file.dialog;
   if (!md_browser()) {
     state.draw_native_picker(ui);
-    if (dialog == <open> || dialog == <save>) return;
+    if (dialog == <open> || dialog == <save>) return field;
   }
-  if (!dialog) return;
-  if ((dialog == <open> || dialog == <save>) && file.staged && file.busy()) return;
+  if (!dialog) return field;
+  if ((dialog == <open> || dialog == <save>) && file.staged && file.busy()) return field;
   bool open = true;
   if (dialog == <open> || dialog == <save>) {
     ui.dialog (dialog == <open> ? "Open Markdown" : "Save Markdown", open, width: 560) {
@@ -1881,6 +1896,7 @@ static void MdApp.draw_file_dialog(MdApp state, Ui ui) {
         }
         int flags = ui.input("file", file.path, label: "File name", autofocus: true,
           clearable: true);
+        field = ui.last_rect();
         if (flags & CUI_SUBMITTED) state.select_file();
       }
       if (file.status && *file.status) ui.text(String.new(file.status));
@@ -1922,16 +1938,9 @@ static void MdApp.draw_file_dialog(MdApp state, Ui ui) {
     ui.dialog (dialog == <conflict> ? "File changed" : "File operation failed", open, width: 520) {
       ui.text(String.new(file.status));
       if (dialog == <conflict>) ui.text("Your document was kept. Use Save As to choose a destination.");
-      ui.dialog_footer () {
-        if (ui.button("Keep editing")) {
-          state.close_note = false;
-          state.save_checkpoint_failed = false;
-          file.cancel();
-        }
-        if (dialog == <conflict> && ui.button("Save As")) file.choose(<save>);
-        if (state.save_checkpoint_failed && ui.button("Save without recovery checkpoint"))
-          state.save_without_checkpoint();
-      }
+      if (state.notes.overlay && state.save_checkpoint_failed) {
+        ui.row (width: fill, wrap: true, gap: 8, justify: end) state.file_error_actions(ui);
+      } else ui.dialog_footer () state.file_error_actions(ui);
     }
   }
   if (!open) {
@@ -1940,6 +1949,7 @@ static void MdApp.draw_file_dialog(MdApp state, Ui ui) {
     file.cancel();
   }
   if (!file.dialog) state.editor.restore_focus();
+  return field;
 }
 
 static void MdApp.draw_native_picker(MdApp state, Ui ui) {
