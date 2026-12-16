@@ -1661,7 +1661,7 @@ static bool glyph_button(Ui ui, String icon, String name, bool on, bool disabled
   bool clicked = false;
   float side = ui.theme_get().control_sm;
   cui_color color = ui.color_of(foreground);
-  if (success) color = ui.color_of(success);
+  if (success) color = ui.color_of(CUI_COLOR_SUCCESS);
   else if (disabled || ui.is_disabled()) color.a = (unsigned char)(color.a * .45f);
   ui.id (name) ui.box (dir: stack, width: side, height: side) {
     ui.box (width: fill, height: fill, align: center, justify: center)
