@@ -67,7 +67,7 @@ class MdNotes struct {
   int drag_pin;
   char drag_pin_version[33];
   Symbol action;
-  float ratio, collection_height_limit;
+  float ratio, overlay_ratio, collection_height_limit;
   TextField folder, new_name;
   char *selected_location, *selected_name, *suggested_name;
   // naming_location is the folder that receives a new note; add_location is a

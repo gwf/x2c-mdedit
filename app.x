@@ -1344,13 +1344,24 @@ void MdApp.draw(MdApp state, Ui ui) {
     ui.box (dir: CUI_STACK, width: fill, height: fill) {
       ui.disabled (navigation) state.draw_notes(ui);
       if (navigation) {
-        float rail = floorf(ui.viewport_size().x * .85f);
-        ui.row (width: fill, height: fill, gap: 0) {
-          ui.column (width: rail, height: fill, clip: true) MdApp.draw_navigation(state, ui, rail);
-          ui.box (width: 1, height: fill, bg: border_subtle) { }
-          cui_canvas_result dismiss = cui_canvas(ui, "dismiss", CUI_FILL, CUI_FILL, NULL, NULL, 0);
-          if (dismiss.clicked) state.notes.action = <hide>;
-        }
+        // Split the overlay and the dismissal strip, never the paper below.
+        float width = ui.viewport_size().x;
+        float available = fmaxf(1, width - 1);
+        float minimum = fminf(210, available * .8f);
+        float strip = fminf(36, available - minimum);
+        float ratio = state.notes.overlay_ratio > 0 ? state.notes.overlay_ratio :
+          floorf(width * .85f) / available;
+        float before = ratio;
+        ui.split_begin("overlay-split", ratio,
+          (cui_split_opts){.min_first = minimum, .min_second = strip,
+            .width = CUI_FILL, .height = CUI_FILL});
+        if (ratio != before) state.notes.overlay_ratio = ratio;
+        float rail = fmaxf(minimum, fminf(available - strip, available * ratio));
+        MdApp.draw_navigation(state, ui, rail);
+        ui.split_next();
+        cui_canvas_result dismiss = cui_canvas(ui, "dismiss", CUI_FILL, CUI_FILL, NULL, NULL, 0);
+        if (dismiss.clicked) state.notes.action = <hide>;
+        ui.split_end();
       }
     }
   } else if (navigation) {
