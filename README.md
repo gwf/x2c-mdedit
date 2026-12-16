@@ -96,3 +96,21 @@ The single 1024 × 1024 PNG in [art/icon.png](art/icon.png) supplies the applica
 The application identity and packaging metadata live in `app-release.json`. Use the toolchain built by `tools/build-toolchain`. Set `X2C_HOME` to that installation. Build `make native-dist` from the release tag on both platforms. Gather both packages in one directory. Run `"$X2C_HOME/bin/x2c-app-package" stage <release-tag> /path/to/gwf.github.io --downloads <package-directory>` to stage the editor under `apps/mdedit/` and the native packages under `downloads/mdedit/`. Review and publish both directories together. After GitHub Pages deploys, run `node tests/site.cjs https://flake.org/apps/mdedit/` to verify the public editor.
 
 Keep the `builds/private/*-symbols.zip` archives from each release build with its tag for crash diagnosis.
+
+### Pair the landing page with the offline editor
+
+Use a clean checkout and an x2c checkout with the Home Screen packager.
+Set `X2C_HOME` to the editor toolchain. From the same committed revision run
+
+```sh
+work=$(mktemp -d)
+tools/build-home-screen /path/to/x2c "$work/editor"
+tools/build-landing "$work/landing"
+```
+
+On one HTTPS origin, stage the contents of `$work/editor/offline/` at
+`/apps/mdedit-offline/`. Stage the three landing files at `/apps/mdedit/`
+alongside the ordinary web assets. Keep the ordinary `app.html?welcome`
+editor, Full screen and Back in the browser. Check Add to Home Screen from
+the landing page itself. The icon opens only the offline editor, which
+uses separate notes and drafts. Wait for setup before testing offline.

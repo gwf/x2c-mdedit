@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Stage the landing files for a site that also hosts ../mdedit-offline/."""
+from pathlib import Path
+import shutil
+import sys
+
+if len(sys.argv) != 2:
+    sys.exit("Usage: tools/build-landing NEW_DIRECTORY")
+root = Path(__file__).resolve().parents[1]
+out = Path(sys.argv[1])
+site = root / "site"
+html = (site / "index.html").read_text()
+
+# Keep app.html?welcome as the ordinary editor. Only an installed launch
+# should open the offline editor with its own document and session storage.
+start = html.index('<link rel="icon"')
+end = html.index('<link rel="canonical"', start)
+html = html[:start] + (root / "web/home-screen/landing-head.html").read_text() + html[end:]
+out.mkdir()
+(out / "index.html").write_text(html)
+for name in ("landing.js", "landing.css"):
+    shutil.copyfile(site / name, out / name)

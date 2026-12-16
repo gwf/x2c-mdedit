@@ -1,0 +1,8 @@
+<link rel="icon" href="../mdedit-offline/app-icon.png">
+<link rel="apple-touch-icon" href="../mdedit-offline/app-icon.png">
+<link rel="manifest" href="../mdedit-offline/app.webmanifest">
+<script>
+if (window.top === window && (navigator.standalone || matchMedia('(display-mode: standalone)').matches)) {
+  location.replace('../mdedit-offline/');
+}
+</script>
