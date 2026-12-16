@@ -480,15 +480,23 @@ bool md_hovered(Ui ui, cui_rect rect) {
     mouse.y >= rect.y && mouse.y < rect.y + rect.h;
 }
 
+// The default item hover fill looks like a second selection. Keep keyboard
+// focus rings and individual button feedback, but only fill the target row.
+void md_row_background(Ui ui, bool selected) {
+  if (!selected && !cui_focus_visible(ui, ui.last_id()))
+    ui.box (width: fill, height: fill, bg: surface) { }
+}
+
 void MdNotes.label(MdNotes pane, Ui ui, String label, String icon, bool document,
-    bool collection, bool muted, float right) {
+    bool collection, bool muted, float right, bool dirty) {
   cui_color text_color = muted ? ui.color_of(text_muted) : ui.color_of(foreground);
-  cui_color icon_color = collection ? ui.color_of(accent) : (muted ? text_color : ui.color_of(text_secondary));
+  cui_color icon_color = collection ? ui.color_of(CUI_COLOR_INFO) : (muted ? text_color : ui.color_of(text_secondary));
   ui.row (width: fill, height: CUI_PX(ui.theme_get().control_sm), pad_left: MD_NAV_LABEL_PAD - 22,
       pad_right: right, align: center, gap: 6) {
     cui_icon(ui, icon, 16, icon_color);
     ui.text(label, width: fill, nowrap: true, font: document ? pane.open_font : CUI_FONT_BODY,
       color: text_color);
+    if (dirty) ui.text("•", color: text_color);
   }
 }
 
@@ -568,7 +576,6 @@ bool MdNotes.draw_pins(MdNotes pane, Ui ui, cui_rect viewport,
       pane.paused_dirty(pane.paused_user, pin->location, pin->name)));
     String path = String.new(pin->location);
     String label = folder ? md_folder_label(path) : String.new(pin->name);
-    if (modified) label = label + "  •";
     bool collection = folder ? pane.browsing_pin() && !strcmp(path, pane.pinned_folder.base)
       : pane.view == MD_VIEW_PIN_DOCUMENT && pane.pin_document_name && pane.pin_document_folder &&
         !strcmp(pin->name, pane.pin_document_name) && !strcmp(pin->location, pane.pin_document_folder);
@@ -585,8 +592,9 @@ bool MdNotes.draw_pins(MdNotes pane, Ui ui, cui_rect viewport,
       if (hovered) pane.set_hint(path);
       ui.box (id: "pin-row", width: fill)
       ui.item (row, selected: selected) {
+        md_row_background(ui, selected);
         pane.label(ui, label, folder ? CUI_ICON_FOLDER : CUI_ICON_FILE_TEXT,
-          current, collection, false, selected ? ui.theme_get().control_sm + 4 : 8);
+          current, collection, false, selected ? ui.theme_get().control_sm + 4 : 8, modified);
         if (!pane.first_pin.h) pane.first_pin = rect;
         if (selected) pane.selected_pin = rect;
         if (row.clicked && !pane.drag_pin) {
@@ -620,8 +628,8 @@ bool MdNotes.draw_pins(MdNotes pane, Ui ui, cui_rect viewport,
               ui.icon_button(CUI_ICON_GRIP_VERTICAL, variant: ghost, size: sm,
                 tooltip: "Drag to reorder", width: 24, disabled: locked);
               cui_rect grip = ui.last_rect();
+              if (hovered || !pane.pin_grip.w) pane.pin_grip = grip;
               if (!locked && md_hovered(ui, grip)) {
-                pane.pin_grip = grip;
                 pane.set_hint("Drag to reorder");
                 ui.set_cursor(CUI_CURSOR_HAND);
                 if (down && ui.mouse_clicked(CUI_MOUSE_LEFT)) {
@@ -732,8 +740,9 @@ static void MdNotes.folder_row(MdNotes pane, Ui ui, MdNoteNode node, int depth) 
         if (ui.key_pressed(CUI_KEY_RIGHT)) { pane.requested = id; open = true; }
         if (ui.key_pressed(CUI_KEY_LEFT)) { pane.requested = id; open = false; }
       }
+      md_row_background(ui, tools);
       pane.label(ui, name, node.open ? CUI_ICON_FOLDER_OPEN : CUI_ICON_FOLDER,
-        false, false, empty, tools ? 2 * ui.theme_get().control_sm + 4 : 8);
+        false, false, empty, tools ? 2 * ui.theme_get().control_sm + 4 : 8, false);
       if (!pane.first_folder.w) pane.first_folder = rect;
       ui.row (width: fill, height: fill, align: center, pad_left: MD_FOLDER_ICON_X) {
         MdFolderIcon icon = {md_hovered(ui, ui.get_rect(ui.make_id("icon"))), node.open, empty};
@@ -774,8 +783,9 @@ static void MdNotes.note_row(MdNotes pane, Ui ui, MdNoteNode folder, MdNoteNode 
     if (hovered && !active) pane.set_hint("Open “" + label + "”");
     ui.box (id: "note", width: fill)
     ui.item (row, selected: tools) {
-      pane.label(ui, dirty ? label + "  •" : label, CUI_ICON_FILE_TEXT,
-        active, false, false, tools ? 2 * ui.theme_get().control_sm + 4 : 8);
+      md_row_background(ui, tools);
+      pane.label(ui, label, CUI_ICON_FILE_TEXT,
+        active, false, false, tools ? 2 * ui.theme_get().control_sm + 4 : 8, dirty);
       if (!pane.first_note.w) pane.first_note = rect;
       if (row.clicked) {
         pane.requested = id;
@@ -937,6 +947,7 @@ static void MdNotes.draw_path(MdNotes pane, Ui ui) {
         ui.id (%"path-part-$i") {
           if (current) {
             ui.box (width: fill) ui.item (root, selected: selected) {
+              md_row_background(ui, selected);
               ui.text(label, font: medium, size: theme.text_sm, width: fill, nowrap: true);
               if (root.clicked) pane.requested = target;
             }
@@ -946,6 +957,7 @@ static void MdNotes.draw_path(MdNotes pane, Ui ui) {
             float width = ceilf(ui.measure_text(CUI_FONT_MEDIUM, size, label, label.len()).width);
             ui.box (width: CUI_PX(width))
             ui.item (parent) {
+              md_row_background(ui, false);
               ui.row (width: fill, height: 26, align: center)
                 ui.text(label, font: medium, size: theme.text_sm, color: text_secondary);
               if (parent.clicked) { pane.requested = target; pane.reroot(targets[i], NULL); }

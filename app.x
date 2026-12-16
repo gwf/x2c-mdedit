@@ -1083,11 +1083,12 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
   ui.column (id: "modified-file-list", width: fill, pad: MD_NAV_PAD, gap: 0) {
     MdNotes pane = state.notes;
     if (active_dirty && !state.active_session) {
-      String label = String.new(state.file.name ? state.file.name : "Untitled") + "  •";
+      String label = String.new(state.file.name ? state.file.name : "Untitled");
       cui_id id = ui.make_id("current-draft");
       bool selected = pane.mark_row(id, true, false);
       ui.item (row, selected: selected) {
-        pane.label(ui, label, CUI_ICON_FILE_TEXT, true, false, false, selected ? ui.theme_get().control_sm + 4 : 8);
+        md_row_background(ui, selected);
+        pane.label(ui, label, CUI_ICON_FILE_TEXT, true, false, false, selected ? ui.theme_get().control_sm + 4 : 8, true);
         if (row.clicked) pane.requested = id;
         if (selected) ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4)
           if (pane.row_tool(ui, CUI_ICON_X, "Close note", false, false)) state.command(<close>);
@@ -1100,7 +1101,7 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
           state.notes.trash.contains_file(slot.location, slot.name)) continue;
       const char *name = active ? state.file.name : slot.name;
       const char *location = active ? state.file.location : slot.location;
-      String label = String.new(slot.damaged ? "Unreadable draft" : (name ? name : "Untitled")) + "  •";
+      String label = String.new(slot.damaged ? "Unreadable draft" : (name ? name : "Untitled"));
       ui.id (String.new(slot.id)) {
         cui_id id = ui.make_id("modified-row");
         cui_rect rect = ui.get_rect(id);
@@ -1109,8 +1110,9 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
         if (location && hovered) pane.set_hint(String.new(location));
         ui.box (id: "modified-row", width: fill)
         ui.item (row, selected: tools) {
+          md_row_background(ui, tools);
           pane.label(ui, label, CUI_ICON_FILE_TEXT, active,
-            false, false, tools ? 3 * ui.theme_get().control_sm + 4 : 8);
+            false, false, tools ? ((name && location ? 2 : 0) + active) * ui.theme_get().control_sm + 4 : 8, true);
           pane.modified_last = rect;
           if (row.clicked) {
             pane.requested = id;
@@ -1630,8 +1632,9 @@ static void MdApp.draw_collections(MdApp state, Ui ui, bool modified, bool disab
             bool selected = pane.mark_row(id, false, pane.view == i);
             ui.box (id: "collection-row", width: fill, opacity: inactive ? .48f : 1)
             ui.item (row, selected: selected) {
+              md_row_background(ui, selected);
               pane.label(ui, labels[i], icons[i], false, pane.view == i, false,
-                selected && i == MD_VIEW_NOTES ? ui.theme_get().control_sm + 4 : 8);
+                selected && i == MD_VIEW_NOTES ? ui.theme_get().control_sm + 4 : 8, false);
               if (row.clicked) {
                 if (pane.view != i) MdApp.stop_naming(state);
                 pane.requested = id;
@@ -1686,6 +1689,7 @@ static void MdApp.draw_outline(MdApp state, Ui ui, bool disabled) {
               cui_id id = ui.make_id("heading-target");
               bool selected = pane.mark_row(id, false, false);
               ui.item (row, selected: selected) {
+                md_row_background(ui, selected);
                 ui.row (width: fill, height: CUI_PX(ui.theme_get().control_sm),
                     pad_left: MD_NOTES_INDENT * (1 + entry.level), pad_right: 8, align: center)
                   ui.box (id: "outline-row", width: fill)
@@ -1716,9 +1720,10 @@ static void MdApp.draw_trash(MdApp state, Ui ui, bool disabled) {
         if (hovered) pane.set_hint(String.new(item.location));
         ui.box (id: "trash-row", width: fill)
         ui.item (row, selected: tools) {
+          md_row_background(ui, tools);
           if (row.clicked) pane.requested = id;
           pane.label(ui, String.new(item.name), CUI_ICON_FILE_TEXT,
-            false, false, false, tools ? ui.theme_get().control_sm + 4 : 8);
+            false, false, false, tools ? ui.theme_get().control_sm + 4 : 8, false);
           pane.first_note = rect;
           if (tools) ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
             if (pane.row_tool(ui, CUI_ICON_ROTATE_CCW, "Restore note", false, false)) {
@@ -1757,7 +1762,8 @@ static void MdApp.draw_sidebar_body(MdApp state, Ui ui, bool disabled) {
       bool selected = pane.mark_row(id, false, true);
       ui.box (id: "section-title", width: fill, height: 34, pad_x: MD_NAV_PAD)
       ui.item (row, selected: selected) {
-        pane.label(ui, "Notes", CUI_ICON_HOUSE, false, true, false, ui.theme_get().control_sm + 4);
+        md_row_background(ui, selected);
+        pane.label(ui, "Notes", CUI_ICON_HOUSE, false, true, false, ui.theme_get().control_sm + 4, false);
         if (row.clicked) pane.requested = id;
         if (selected) ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4)
           pane.new_control = pane.draw_new_note(ui, <new-base>, "New note in Notes", !pane.library.root || pane.library.root.error);
