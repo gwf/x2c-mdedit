@@ -11,7 +11,7 @@ const mobile = {
 
 // SDL turns a finger down into a mouse press. Defer that press on the
 // document and notes list so a swipe cannot select text or open a note.
-// Leave the divider, toolbar, dialogs and physical mouse on the native path.
+// For a horizontal drag near the divider, press the split itself.
 let gesture;
 function point(type, p, buttons = 0) {
   canvas.dispatchEvent(new MouseEvent(type, {
@@ -32,8 +32,11 @@ function handleTouch(event) {
     const documentArea = x >= paper.x + (paper.x ? 10 : 0) && x < paper.x + paper.w
       && y >= paper.y && y < paper.y + paper.h;
     const notes = x < paper.x - 10 && y >= 50;
-    if (!documentArea && !notes) return;
-    gesture = {start:p, last:p, documentArea, mode:'pending', time:performance.now()};
+    // The editor extends to the right edge. Dialog inputs do not.
+    const divider = paper.x > 0 && paper.x + paper.w >= rect.width - 2 &&
+      Math.abs(x - paper.x) <= 16 ? rect.left + paper.x - 1 : 0;
+    if (!documentArea && !notes && !divider) return;
+    gesture = {start:p, last:p, divider, documentArea, mode:'pending', time:performance.now()};
   }
   const g = gesture;
   if (!g) return;
@@ -46,14 +49,22 @@ function handleTouch(event) {
     const dx = p.clientX - g.start.clientX, dy = p.clientY - g.start.clientY;
     if (g.mode === 'pending') {
       if (Math.hypot(dx, dy) < 8) return;
+      if (g.divider && Math.abs(dx) > Math.abs(dy)) {
+        // Preserve the finger offset so the divider does not jump to it.
+        const origin = {clientX:g.divider, clientY:g.start.clientY};
+        point('mousemove', origin);
+        point('mousedown', origin, 1);
+        g.mode = 'resize';
+      }
       // Drag across a line directly, or hold before dragging across lines.
-      if (Math.abs(dx) > Math.abs(dy) || performance.now() - g.time >= 400) press(g);
+      else if (Math.abs(dx) > Math.abs(dy) || performance.now() - g.time >= 400) press(g);
       else {
         g.mode = 'scroll';
         point('mousemove', g.start);
       }
     }
-    if (g.mode === 'drag') point('mousemove', p, 1);
+    if (g.mode === 'resize') point('mousemove', {clientX:g.divider + dx, clientY:p.clientY}, 1);
+    else if (g.mode === 'drag') point('mousemove', p, 1);
     // Keep the wheel over the original pane even if the swipe leaves it.
     else canvas.dispatchEvent(new WheelEvent('wheel', {
       bubbles:true, cancelable:true, clientX:g.start.clientX, clientY:g.start.clientY,
@@ -64,7 +75,7 @@ function handleTouch(event) {
     gesture = null;
     const tap = event.type === 'touchend' && g.mode === 'pending';
     if (tap) press(g);
-    if (g.mode === 'drag') point('mouseup', p);
+    if (g.mode === 'drag' || g.mode === 'resize') point('mouseup', p);
     if (tap && g.documentArea) keys.focus({preventScroll:true});
   }
 }

@@ -115,6 +115,13 @@ These additions preserve existing source hosts with zero-initialized or named
 options. Rebuild the component and its consumers together because the options
 and result records grew. No CUI or x2cui change is required.
 
+The toolbar always includes Save beside Copy Markdown. Set `save_enabled`
+when the host has unsaved changes and can accept a save request. Handle
+`result.file_action == <save>` through the same command as the host shortcut.
+Set `editor.save_completed` once after the document write succeeds. A draft
+checkpoint or an accepted request does not count as a completed write.
+Leave Save disabled when the host has no save operation.
+
 For example, a parent can provide only its Open and Save commands:
 
 ```x2c

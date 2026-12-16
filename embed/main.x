@@ -3,7 +3,7 @@ import "md_edit" with MdEditor, MdEditorOptions, MdEditorResult, MdInput, MD_FRA
 
 typedef struct Host {
   MdEditor editor;
-  char markdown[4096];
+  char markdown[4096], saved_text[4096];
   TextField title;
   bool full_bleed, controls;
   int save_requests;
@@ -26,11 +26,18 @@ int main(int argc, char **argv) {
   if (verify) return check(&host);
 
   strcpy(host.markdown, "# Notes\n\nEdit this Markdown.");
+  strcpy(host.saved_text, host.markdown);
   App app = auto App.open(title: "MDEdit embed demo",
     width: 640, height: 480, min_width: 360, min_height: 440);
   MdInput input = auto attach_input(app.ui());
   while (app.frame()) input.draw(draw, route, &host);
   return 0;
+}
+
+// The example has no file store. Keep an in-memory snapshot only.
+static void host_save(Host *host) {
+  strcpy(host.saved_text, host.markdown);
+  host.save_requests++;
 }
 
 static void draw(Ui ui, void *context) {
@@ -40,6 +47,7 @@ static void draw(Ui ui, void *context) {
     .label = "Markdown", .height = host.full_bleed ? -1 : 320,
     .presentation = host.full_bleed ? MD_FULL_BLEED : MD_FRAMED,
     .toolbar = host.controls, .status_bar = host.controls,
+    .save_enabled = strcmp(host.markdown, host.saved_text) != 0,
     .ui_theme_control = host.controls
   };
   ui.column (width: fill, height: fill, pad: 16, gap: 12) {
@@ -47,6 +55,7 @@ static void draw(Ui ui, void *context) {
     if (host.save_requests)
       ui.text("The host handled Save. This demo keeps text in memory.");
     MdEditorResult result = host.editor.draw(ui, "markdown", host.markdown, sizeof host.markdown, options);
+    if (result.file_action == <save>) host_save(host);
     if (result.ui_theme)
       ui.set_theme(result.ui_theme == <dark> ? CUI_THEME_DARK : CUI_THEME_LIGHT);
   }
@@ -59,7 +68,7 @@ static bool route(Ui ui, void *context, const cui_input_event *event) {
       event.kind == CUI_INPUT_KEY && event.down && !ui.input_repeated() &&
       event.key == CUI_KEY_S &&
       (event.mods == CUI_MOD_PRIMARY || event.mods == CUI_MOD_SUPER)) {
-    host.save_requests++;
+    host_save(host);
     return true;
   }
   return false;
@@ -151,6 +160,19 @@ static int check(Host *host) {
   host.controls = true;
   test_frame(ui, input, host);
   test_frame(ui, input, host);
+  if (editor.save_enabled || !editor.save_control.w) return 1;
+  ui.input_text("D");
+  test_frame(ui, input, host);
+  test_frame(ui, input, host);
+  cui_rect save = editor.save_control;
+  if (!editor.save_enabled) return 1;
+  ui.input_mouse_move(save.x + save.w / 2, save.y + save.h / 2);
+  ui.input_mouse_button(CUI_MOUSE_LEFT, true);
+  ui.input_mouse_button(CUI_MOUSE_LEFT, false);
+  test_frame(ui, input, host);
+  test_frame(ui, input, host);
+  if (host.save_requests != 3 || editor.save_enabled || editor.saved_until ||
+      strcmp(host.saved_text, host.markdown)) return 1;
   cui_rect file = editor.file_control;
   ui.input_mouse_move(file.x + file.w / 2, file.y + file.h / 2);
   ui.input_mouse_button(CUI_MOUSE_LEFT, true);
@@ -175,7 +197,7 @@ static int check(Host *host) {
   if (*host.markdown) { fputs("Clear did not empty the embed\n", stderr); return 1; }
   key(ui, CUI_KEY_Z, CUI_MOD_PRIMARY);
   test_frame(ui, input, host);
-  if (strcmp(host.markdown, "BCTA\n")) {
+  if (strcmp(host.markdown, host.saved_text)) {
     fputs("Clear could not be undone\n", stderr);
     return 1;
   }

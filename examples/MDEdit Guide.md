@@ -27,7 +27,7 @@ From left to right, the toolbar has these controls:
 - **Bold**, **Italic**, **Strikethrough**, and **Inline code** format the selection.
 - **Link** adds, changes, or removes a link.
 - **Bulleted list**, **Numbered list**, and **Task list** change the current paragraph into a list item.
-- **Save** stays beside Copy Markdown in the touch web editor. When you have unsaved changes, tap Save to save without closing the note. A check mark confirms the save.
+- **Save** stays beside Copy Markdown in the toolbar. When you have unsaved changes, tap Save to save without closing the note. A check mark confirms the save.
 - **Copy Markdown** copies the whole note as Markdown.
 - **Settings** holds view options, writing checks, and Markdown themes.
 
@@ -184,7 +184,7 @@ A dot beside a note means it has unsaved changes.
 
 In the touch web editor, tap **+** beside **Notes**, enter a name and press Return to create a Markdown file. MDEdit adds the .md extension if needed.
 
-For new and existing named notes, the touch web editor starts a save after a 1.5-second pause or five seconds of continuous edits. Wait for the save to finish before leaving. Tap **Save** to save immediately. If MDEdit restores an unsaved draft, review it and tap **Save** yourself. A recovery draft is separate from the saved file.
+Choose **Save** to write your changes. Wait for the check mark before leaving. A browser recovery draft is separate from the saved note. If MDEdit restores a draft, review it and choose **Save** to keep the changes in the note.
 
 Closing a modified note gives you a choice to save, discard, or cancel.
 

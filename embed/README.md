@@ -56,3 +56,6 @@ With `--controls` (or `?controls`), the component's default File menu offers
 Clear only. Clear is undoable and the embed has no Close action. The Settings
 menu offers the Pinned, Source, and Dark toggles and Markdown Theme Default/Custom. This host
 explicitly handles UI-theme requests; it does not provide document storage.
+
+The Save icon and keyboard shortcut update the same in-memory snapshot.
+The demo does not show a successful file write or retain text after exit.

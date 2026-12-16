@@ -73,8 +73,7 @@ class MdApp struct {
   unsigned checkpoint_save, submitted_save;
   float session_scroll, restore_scroll;
   double checkpoint_due, checkpoint_first;
-  double save_due, save_first;
-  bool touch, recovered_draft;
+  bool touch;
   int control_size;
   // Seeding an empty library with example notes.
   FileStore example_store;
@@ -306,7 +305,6 @@ static void MdApp.handle_style_request(MdApp state, const MdPresetRequest *reque
 void MdApp.command(MdApp state, Symbol command) {
   MdNotes pane = state.notes;
   if (state.sessions_enabled && state.session_action) return;
-  if (command == <save> || command == <save-as>) state.save_due = 0;
   if (command == <notes>) {
     pane.open = !pane.open;
     if (!pane.open) {
@@ -589,7 +587,7 @@ void MdApp.poll(MdApp state) {
   if (state.session_phase != <catalog> && !state.session_action) state.tick_examples();
   unsigned saved = state.file.save_revision;
   state.file.tick();
-  if (state.touch && saved != state.file.save_revision) state.editor.save_completed = true;
+  if (saved != state.file.save_revision) state.editor.save_completed = true;
   MdApp.poll_trash(state);
   if (state.sessions_enabled && (state.session_phase != <catalog> || state.notes.trash.ready))
     state.poll_sessions();
@@ -1043,36 +1041,6 @@ static void MdApp.install_session(MdApp state) {
   if (!md_home_screen()) state.editor.request_focus();
 }
 
-// Schedule only edits made in this view. Restoring a draft is never consent
-// to replace the saved document. Explicit Save uses the same version check.
-static void MdApp.schedule_save(MdApp state, Ui ui, double now, bool opening) {
-  MdFile file = state.file;
-  if (opening) {
-    state.save_due = 0;
-    state.recovered_draft = file.dirty();
-  }
-  if (!file.dirty()) {
-    state.save_due = 0;
-    state.recovered_draft = false;
-    return;
-  }
-  if (state.recovered_draft || file.resume_version || !file.store || !file.name ||
-      file.dialog || state.close_note) {
-    state.save_due = 0;
-    return;
-  }
-  if (state.result.changed && !opening) {
-    if (!state.save_due) state.save_first = now;
-    state.save_due = fmin(now + 1.5, state.save_first + 5);
-  }
-  if (!state.save_due || state.session_action || state.session_phase || file.busy()) return;
-  if (now < state.save_due) ui.request_wakeup(state.save_due - now);
-  else {
-    state.command(<save>);
-    ui.request_redraw();
-  }
-}
-
 static void MdApp.schedule_checkpoint(MdApp state, Ui ui, double now) {
   state.session_scroll = state.editor.checkpoint_scroll();
   MdSessionView view = session_view(state.editor, state.session_scroll);
@@ -1407,7 +1375,6 @@ void MdApp.draw(MdApp state, Ui ui) {
   state.record_visit();
   if (state.file.replaced || state.result.changed) ui.request_redraw();
   if (state.file.busy() || state.example_operation || state.style_operation || state.proof.settings.op) ui.request_wakeup(0.02);
-  if (state.touch) state.schedule_save(ui, now, opening || replaced || state.file.replaced);
   if (state.sessions_enabled) state.schedule_checkpoint(ui, now);
   if (state.window) {
     state.publish_title();
@@ -1881,7 +1848,7 @@ static void MdApp.draw_notes(MdApp state, Ui ui) {
   // File commands live in the sidebar, so the editor shows no File menu.
   MdFileMenu menu = {NULL, 0};
   state.options.file_menu = &menu;
-  state.options.save_button = state.touch;
+  state.options.touch_tools = state.touch;
   state.options.save_enabled = state.file.dirty() && !state.file.busy();
   if (!state.editor.appearance_open) state.writing_settings = false;
   state.options.settings_section = (MdSettingsSection){writing_section, state, state.writing_settings};

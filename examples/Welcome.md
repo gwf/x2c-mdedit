@@ -22,6 +22,6 @@ Open the sidebar with the first button in the toolbar, or press Command-Shift-B 
 4. Press Command-F to find text in this note.
 5. Open **Settings** at the right end of the toolbar and turn on **Source** to see the Markdown behind this page.
 
-> On a touchscreen in the web editor, MDEdit saves named notes automatically after you pause. Tap **Save** beside **Copy Markdown** to save changes immediately. With a keyboard, press Command-S or Ctrl-S.
+> Choose **Save** beside **Copy Markdown** to save changes, or press Command-S or Ctrl-S. A recovery draft does not update the saved note.
 
 Have a good time writing.

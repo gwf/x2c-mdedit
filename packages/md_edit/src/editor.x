@@ -133,7 +133,7 @@ typedef struct MdEditorOptions {
   bool ui_theme_control; // parent handles result.ui_theme (<light> or <dark>)
   String file_name, status_text; // Optional host text, borrowed during draw.
   bool host_status; // Host supplies even an empty status instead of automatic Saved/Modified.
-  bool save_button, save_enabled; // Request <save> through file_action beside Copy Markdown.
+  bool touch_tools, save_enabled; // Request <save> through file_action beside Copy Markdown.
   bool sidebar_toggle; // Draws a Show sidebar button first in the command bar.
   const MdReviewMenu *review_menu; // Optional review content for this frame.
   const MdReviewEdit *review_edit; // Borrow one approved decision for this draw only.
@@ -277,7 +277,7 @@ typedef struct MdEditor {
   bool has_toolbar, has_status, narrow_toolbar, stacked_tools;
   MdSettingsSection settings_section;
   const MdFileMenu *file_menu;
-  bool file_menu_open, ui_theme_control, save_button, sidebar_toggle, sidebar_toggled;
+  bool file_menu_open, ui_theme_control, touch_tools, sidebar_toggle, sidebar_toggled;
   Symbol file_action, ui_theme;
   cui_rect rect, viewport, frame_rect;
   bool focus, reveal;
@@ -295,7 +295,7 @@ typedef struct MdEditor {
   cui_rect controls[5], format_control, component_rect;
   bool source_view, auto_hide, toolbar_hidden;
   cui_rect toolbar_rect, view_control, numbered_control,
-    copy_control, find_control, file_control, sidebar_control, undo_control, redo_control, settings_control;
+    save_control, copy_control, find_control, file_control, sidebar_control, undo_control, redo_control, settings_control;
   bool input_owned, suggestion;
   bool owned_keys[CUI_KEY_COUNT];
 } *MdEditor;
@@ -450,7 +450,7 @@ static void MdEditor.configure_frame(MdEditor e, Ui ui, String id,
   e.file_menu = options.file_menu;
   e.ui_theme_control = options.ui_theme_control;
   e.sidebar_toggle = options.sidebar_toggle;
-  e.save_button = options.save_button;
+  e.touch_tools = options.touch_tools;
   e.save_enabled = options.save_enabled;
   float pane_width = ui.viewport_size().x;
   if (e.rect.w > 0) pane_width = fminf(pane_width, e.rect.w);
@@ -1803,7 +1803,7 @@ static inline bool _draw_block_items(
     {MD_QUOTE, "Quote"}, {MD_FENCE, "Code block"}, {MD_RULE, "Divider"},
   };
   bool selected = false;
-  int columns = e.save_button ? 2 : 1;
+  int columns = e.touch_tools ? 2 : 1;
   ui.row (width: fill, gap: 4, align: CUI_ALIGN_START) {
     for (int col = 0; col < columns; col++) {
       ui.column (width: fill, gap: 2) {
@@ -1825,7 +1825,7 @@ static void draw_block_menu(MdEditor e, Ui ui, int block) {
   bool selected = false;
   e.block_menu_open = false;
   ui.menu ("Block type", icon: type, icon_only: true, variant: ghost,
-           width: e.save_button ? 288 : 176) {
+           width: e.touch_tools ? 288 : 176) {
     e.block_menu_open = true;
     selected = _draw_block_items(e, ui, block, true);
   }
@@ -2001,17 +2001,16 @@ static void draw_find_row(MdEditor e, Ui ui, cui_size width) {
 }
 
 static void draw_view_tools(MdEditor e, Ui ui) {
-  if (e.save_button) {
-    if (e.save_completed) {
-      e.saved_until = ui.time() + 1.6;
-      e.save_completed = false;
-    }
-    if (e.save_enabled) e.saved_until = 0;
-    bool recent = ui.time() < e.saved_until;
-    if (glyph_button(ui, recent ? CUI_ICON_CHECK : CUI_ICON_SAVE, recent ? "Saved" : "Save",
-        false, !e.save_enabled || e.disabled || e.read_only, recent)) e.file_action = <save>;
-    if (recent) ui.request_wakeup(e.saved_until - ui.time());
+  if (e.save_completed) {
+    e.saved_until = ui.time() + 1.6;
+    e.save_completed = false;
   }
+  if (e.save_enabled) e.saved_until = 0;
+  bool recent = ui.time() < e.saved_until;
+  if (glyph_button(ui, recent ? CUI_ICON_CHECK : CUI_ICON_SAVE, recent ? "Saved" : "Save",
+      false, !e.save_enabled || e.disabled || e.read_only, recent)) e.file_action = <save>;
+  if (recent) ui.request_wakeup(e.saved_until - ui.time());
+  e.save_control = ui.last_rect();
   if (draw_copy_tool(e, ui)) {
     e.request_focus();
     e.reveal = false;
@@ -2021,7 +2020,7 @@ static void draw_view_tools(MdEditor e, Ui ui) {
 }
 
 static float toolbar_min_width(MdEditor e, Ui ui) =>
-  MD_TOOLBAR_NARROW_WIDTH + (e.save_button ? ui.theme_get().control_sm + 2 : 0) +
+  MD_TOOLBAR_NARROW_WIDTH + ui.theme_get().control_sm + 2 +
     15 * fmaxf(0, ui.theme_get().control_sm - 30);
 
 static void draw_toolbar(MdEditor e, Ui ui) {
@@ -2055,7 +2054,7 @@ static void draw_toolbar(MdEditor e, Ui ui) {
             ui.spacer();
           }
           if (!e.stacked_tools) {
-            if (!narrow || (!tight && !e.save_button)) md_tool_divider(ui);
+            if (!narrow || (!tight && !e.touch_tools)) md_tool_divider(ui);
             draw_view_tools(e, ui);
           }
         }
