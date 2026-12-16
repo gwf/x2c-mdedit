@@ -391,7 +391,10 @@ bool MdApp.event(MdApp state, Ui ui, const cui_input_event *event) {
        event.mods == (CUI_MOD_SUPER | CUI_MOD_SHIFT))) {
     state.command(<notes>); ui.request_redraw(); return true;
   }
-  if (!state.file.dialog && editor.event(ui, event)) return true;
+  // Custom editor events run before CUI hit testing. The overlay owns the
+  // whole pointer sequence, including the exposed strip that dismisses it.
+  bool covered = state.notes.overlay && state.notes.open;
+  if (!covered && !state.file.dialog && editor.event(ui, event)) return true;
   if (event.kind != CUI_INPUT_KEY || !event.down || ui.input_repeated()) return false;
   if (editor.dialog_open()) return false;
   if (state.file.dialog) {
@@ -557,7 +560,7 @@ static void MdApp.tick_examples(MdApp state) {
 }
 
 static void MdApp.show_library(MdApp state) {
-  if (!md_phone()) state.notes.open = true;
+  if (!state.notes.overlay) state.notes.open = true;
   if (state.notes.library.root) {
     free(state.notes.library.pending_folder);
     state.notes.library.pending_folder = strdup(state.notes.library.root.path);
@@ -875,7 +878,7 @@ static void MdApp.finish_catalog(MdApp state, int status) {
     state.notes.paused_user = state;
     state.notes.can_trash = true;
     state.file.protect_save = true;
-    if (state.sessions && !md_phone()) state.notes.open = true;
+    if (state.sessions && !state.notes.overlay) state.notes.open = true;
   } else {
     state.sessions_enabled = false;
     state.file.message(<warning>, "Session storage is unavailable. Save changes before switching notes.");
@@ -1024,7 +1027,7 @@ static void MdApp.install_session(MdApp state) {
   state.checkpoint_save = state.file.save_revision;
   state.checkpoint_due = state.checkpoint_first = 0;
   state.session_phase = state.session_action = 0;
-  if (md_phone()) state.notes.open = false;
+  if (state.notes.overlay) state.notes.open = false;
   if (!md_home_screen()) state.editor.request_focus();
 }
 
@@ -1083,7 +1086,7 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
         MdNotes pane = state.notes;
         cui_rect rect = ui.get_rect(ui.make_id("modified-row"));
         bool hovered = md_hovered(ui, rect);
-        bool tools = hovered || md_phone();
+        bool tools = hovered || pane.overlay;
         if (location && hovered) pane.set_hint(String.new(location));
         ui.box (id: "modified-row", width: fill)
         ui.item (row, selected: active) {
@@ -1091,7 +1094,7 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
             hovered && !active && !row.hovered, false, tools ? 94 : 8);
           pane.modified_last = rect;
           if (row.clicked) {
-            if (md_phone()) pane.open = false;
+            if (state.notes.overlay) pane.open = false;
             if (!active) state.session_target(<open>, NULL, NULL, slot);
           }
           if (tools)
@@ -1273,7 +1276,7 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (state.notes.tree().root && !state.file.busy() && state.file.location)
     state.notes.ensure_listed(state.file.location, state.file.name);
   if (state.notes.naming) state.editor.ownership(false);
-  bool phone = md_phone();
+  bool phone = state.notes.overlay;
   if (phone) {
     // Keep the same full-width paper and component IDs while the rail is open.
     state.options.width = CUI_FILL;
@@ -1579,7 +1582,7 @@ static void MdApp.draw_collections(MdApp state, Ui ui, bool modified, bool disab
                 ui.request_redraw();
               }
               pane.view_controls[i] = rect;
-              if (i == MD_VIEW_NOTES && (hovered || md_phone()))
+              if (i == MD_VIEW_NOTES && (hovered || state.notes.overlay))
                 ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
                   bool unavailable = !pane.library.root || (pane.at_base() &&
                     pane.view == MD_VIEW_NOTES && pane.library.root.error);
@@ -1645,7 +1648,7 @@ static void MdApp.draw_trash(MdApp state, Ui ui, bool disabled) {
       ui.id (String.new(item.id)) {
         cui_rect rect = ui.get_rect(ui.make_id("trash-row"));
         bool hovered = md_hovered(ui, rect);
-        bool tools = hovered || md_phone();
+        bool tools = hovered || pane.overlay;
         if (hovered) pane.set_hint(String.new(item.location));
         ui.box (id: "trash-row", width: fill)
         ui.item (row) {
@@ -1796,7 +1799,7 @@ static void MdApp.draw_notes(MdApp state, Ui ui) {
   state.options.file_menu = &menu;
   if (!state.editor.appearance_open) state.writing_settings = false;
   state.options.settings_section = (MdSettingsSection){writing_section, state, state.writing_settings};
-  state.options.sidebar_toggle = !state.notes.open || md_phone();
+  state.options.sidebar_toggle = !state.notes.open || state.notes.overlay;
   bool disabled = state.options.disabled;
   state.options.disabled = disabled || state.session_action != 0;
   bool settings_open = state.editor.appearance_open;
