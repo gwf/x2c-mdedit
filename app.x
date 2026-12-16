@@ -1326,7 +1326,13 @@ void MdApp.draw(MdApp state, Ui ui) {
       (cui_split_opts){.min_first = min_rail, .min_second = min_editor,
         .width = CUI_FILL, .height = CUI_FILL});
     float rail_width = fmaxf(min_rail, fminf(available - min_editor, available * state.notes.ratio));
-    MdApp.draw_navigation(state, ui, rail_width);
+    // Mark the divider even when there is no pointer to hover over it.
+    ui.row (width: fill, height: fill, gap: 0) {
+      MdApp.draw_navigation(state, ui, rail_width - 4);
+      ui.column (width: 4, height: fill, bg: surface, justify: center) {
+        ui.box (width: 4, height: 32, radius: 2, bg: text_muted) { }
+      }
+    }
     ui.split_next();
     // Fixed host width prevents the editor's previous footer width from
     // becoming the split's intrinsic minimum during resizing.

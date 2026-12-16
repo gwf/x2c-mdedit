@@ -51,7 +51,9 @@ function handleTouch(event) {
       if (Math.hypot(dx, dy) < 8) return;
       if (g.divider && Math.abs(dx) > Math.abs(dy)) {
         // Preserve the finger offset so the divider does not jump to it.
-        const origin = {clientX:g.divider, clientY:g.start.clientY};
+        // Start above the scrolling list. Its scrollbar can otherwise
+        // capture the same press. Only x affects a vertical divider.
+        const origin = {clientX:g.divider, clientY:canvas.getBoundingClientRect().top + 20};
         point('mousemove', origin);
         point('mousedown', origin, 1);
         g.mode = 'resize';
