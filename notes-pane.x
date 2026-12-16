@@ -733,14 +733,15 @@ static void MdNotes.note_row(MdNotes pane, Ui ui, MdNoteNode folder, MdNoteNode 
   ui.box (width: fill, pad_left: depth * MD_NOTES_INDENT) {
     cui_rect rect = ui.get_rect(ui.make_id("note"));
     bool hovered = md_hovered(ui, rect);
+    bool tools = hovered || md_phone();
     if (hovered && !active) pane.set_hint("Open “" + label + "”");
     ui.box (id: "note", width: fill)
     ui.item (row, selected: active) {
       md_sidebar_label(ui, dirty ? label + "  •" : label, CUI_ICON_FILE_TEXT,
-        active, hovered && !active && !row.hovered, false, hovered ? 64 : 8);
+        active, hovered && !active && !row.hovered, false, tools ? 64 : 8);
       if (!pane.first_note.w) pane.first_note = rect;
       if (row.clicked) MdNotes.select(pane, String.new(folder.path), String.new(node.name));
-      if (hovered)
+      if (tools)
         ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
           pane.draw_bookmark(ui, folder.path, node.name);
           pane.draw_trash_button(ui, folder.path, node.name);

@@ -6,7 +6,7 @@
 
 EM_JS(char *, read_browser_styles, (int *status), {
     try {
-        const text = localStorage.getItem('md-edit.styles.v1');
+        const text = localStorage.getItem(Module['mobile'] ? 'md-edit.offline.styles.v1' : 'md-edit.styles.v1');
         HEAP32[Number(status) >> 2] = text === null ? 0 : 1;
         return text === null ? 0n : BigInt(stringToNewUTF8(text));
     } catch (error) {

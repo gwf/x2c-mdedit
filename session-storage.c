@@ -117,7 +117,8 @@ EM_JS(void, submit, (MdSessionOp *op, int verb, const char *key, const char *exp
         return at;
     };
     try {
-        const request = indexedDB.open(trash ? 'MDEdit.trash.v1' : pins ? 'MDEdit.pins.v1' : 'MDEdit.sessions.v1', 1);
+        const prefix = Module['mobile'] ? 'MDEdit.offline.' : 'MDEdit.';
+        const request = indexedDB.open(prefix + (trash ? 'trash.v1' : pins ? 'pins.v1' : 'sessions.v1'), 1);
         request.onblocked = () => complete(4);
         request.onupgradeneeded = () => {
             if (done) { request.transaction.abort(); return; }

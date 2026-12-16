@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f7fa" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#191b20" media="(prefers-color-scheme:dark)">
+<meta name="description" content="Write Markdown offline. Keep drafts here or take a copy to another device.">
+<title>MDEdit</title>
+<!-- home-screen -->
+<style>
+  :root { color-scheme: light dark; font: 16px/1.4 system-ui,sans-serif; }
+  body { margin: 0; overflow: hidden; }
+  main { position: fixed; inset: 0; }
+  canvas { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+  #keys { position: fixed; inset: 0 auto auto 0; opacity: 0; width: 1px; height: 1px;
+    font-size: 16px; pointer-events: none; }
+  #notice { position: fixed; inset: 0; padding: 24px; overflow: auto; background: Canvas; color: CanvasText; }
+  #notice textarea { width: 100%; max-width: 52em; box-sizing: border-box; }
+</style>
+<main>
+  <canvas id="canvas" tabindex="0" aria-label="Markdown editor"></canvas>
+  <textarea id="keys" aria-label="Markdown input" tabindex="-1" autocapitalize="sentences" spellcheck="false"></textarea>
+</main>
+<div id="notice" role="status">Loading MDEdit...</div>
+<output id="offline" data-transient hidden></output>
+<script type="module" src="./app.js"></script>
+</html>

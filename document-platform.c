@@ -7,6 +7,10 @@ EM_JS_DEPS(md_browser_route, "$UTF8ToString");
 EM_JS(void, md_browser_route, (const char *name, const char *session), {
     const file = name ? UTF8ToString(Number(name)) : null;
     const sessionId = session ? UTF8ToString(Number(session)) : null;
+    if (Module['mobile']) {
+        Module['mobile'].route(sessionId);
+        return;
+    }
     const url = new URL(window.location.href);
     if (url.searchParams.get('file') === file && url.searchParams.get('session') === sessionId) return;
     if (file) url.searchParams.set('file', file);
@@ -18,4 +22,39 @@ EM_JS(void, md_browser_route, (const char *name, const char *session), {
 void md_document_route(const char *name, const char *session) { md_browser_route(name, session); }
 #else
 void md_document_route(const char *name, const char *session) { (void)name; (void)session; }
+#endif
+
+#if defined(__EMSCRIPTEN__) && defined(MDEDIT_HOME_SCREEN)
+#include <SDL.h>
+#include <stdlib.h>
+EM_JS_DEPS(md_mobile, "$UTF8ToString,$stringToNewUTF8");
+
+EM_JS(bool, md_phone, (void), { return Module['mobile'].phone; });
+
+/* Pass committed text through the same queue as the desktop editor. */
+EMSCRIPTEN_KEEPALIVE
+void md_mobile_input(cui_ctx *ui, char *text, int action) {
+    if (text) {
+        cui_input_text(ui, text);
+        free(text);
+    } else if (action) {
+        cui_key key = action == 1 ? CUI_KEY_ENTER : CUI_KEY_BACKSPACE;
+        cui_input_key(ui, key, true, 0);
+        cui_input_key(ui, key, false, 0);
+    }
+    SDL_Event wake = {.type = SDL_USEREVENT};
+    SDL_PushEvent(&wake);
+    cui_request_redraw(ui);
+}
+
+EM_JS(void, md_input_area, (cui_ctx *ui, float left, float top, float width, float height, bool naming), {
+    const mobile = Module['mobile'];
+    if (!mobile.input) mobile.input = (action, text) =>
+        _md_mobile_input(ui, text ? BigInt(stringToNewUTF8(text)) : 0n, action);
+    mobile.area(left, top, width, height, naming);
+});
+
+void md_mobile_frame(cui_ctx *ui, cui_rect paper, bool editing, bool naming) {
+    md_input_area(ui, paper.x, paper.y, editing ? paper.w : 0, paper.h, naming);
+}
 #endif

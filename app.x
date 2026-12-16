@@ -557,7 +557,7 @@ static void MdApp.tick_examples(MdApp state) {
 }
 
 static void MdApp.show_library(MdApp state) {
-  state.notes.open = true;
+  if (!md_phone()) state.notes.open = true;
   if (state.notes.library.root) {
     free(state.notes.library.pending_folder);
     state.notes.library.pending_folder = strdup(state.notes.library.root.path);
@@ -873,7 +873,7 @@ static void MdApp.finish_catalog(MdApp state, int status) {
     state.notes.paused_user = state;
     state.notes.can_trash = true;
     state.file.protect_save = true;
-    if (state.sessions) state.notes.open = true;
+    if (state.sessions && !md_phone()) state.notes.open = true;
   } else {
     state.sessions_enabled = false;
     state.file.message(<warning>, "Session storage is unavailable. Save changes before switching notes.");
@@ -1021,7 +1021,8 @@ static void MdApp.install_session(MdApp state) {
   state.checkpoint_save = state.file.save_revision;
   state.checkpoint_due = state.checkpoint_first = 0;
   state.session_phase = state.session_action = 0;
-  state.editor.request_focus();
+  if (md_phone()) state.notes.open = false;
+  if (!md_home_screen()) state.editor.request_focus();
 }
 
 static void MdApp.schedule_checkpoint(MdApp state, Ui ui, double now) {
@@ -1228,6 +1229,7 @@ static void MdApp.step_visit(MdApp state, int direction) {
 
 void MdApp.draw(MdApp state, Ui ui) {
   state.poll();
+  bool opening = state.session_phase == <ready>;
   state.install_session();
   state.finish_visit();
   if (state.menu && state.menu.draw() && !state.file.dialog && !state.notes.picker)
@@ -1264,7 +1266,22 @@ void MdApp.draw(MdApp state, Ui ui) {
   if (state.notes.tree().root && !state.file.busy() && state.file.location)
     state.notes.ensure_listed(state.file.location, state.file.name);
   if (state.notes.naming) state.editor.ownership(false);
-  if (navigation) {
+  bool phone = md_phone();
+  if (phone) {
+    // Keep the same full-width paper and component IDs while the rail is open.
+    state.options.width = CUI_FILL;
+    ui.box (dir: CUI_STACK, width: fill, height: fill) {
+      ui.disabled (navigation) state.draw_notes(ui);
+      if (navigation) {
+        float rail = floorf(ui.viewport_size().x * .85f);
+        ui.row (width: fill, height: fill, gap: 0) {
+          ui.column (width: rail, height: fill, clip: true) MdApp.draw_navigation(state, ui, rail);
+          cui_canvas_result dismiss = cui_canvas(ui, "dismiss", CUI_FILL, CUI_FILL, NULL, NULL, 0);
+          if (dismiss.clicked) state.notes.action = <hide>;
+        }
+      }
+    }
+  } else if (navigation) {
     float available = fmaxf(0, ui.viewport_size().x - 1);
     float min_rail = 180, min_editor = 560;
     if (available < min_rail + min_editor) {
@@ -1286,7 +1303,7 @@ void MdApp.draw(MdApp state, Ui ui) {
     state.options.width = CUI_FILL;
     state.draw_notes(ui);
   }
-  float editor_width = navigation ? state.options.width.value : ui.viewport_size().x;
+  float editor_width = navigation && !phone ? state.options.width.value : ui.viewport_size().x;
   if (fabsf(state.editor.rect.w - editor_width) > 0.5f) ui.request_redraw();
   Symbol action = state.notes.action;
   state.notes.action = 0;
@@ -1307,6 +1324,7 @@ void MdApp.draw(MdApp state, Ui ui) {
   else if (action) state.command(action);
   if (action) ui.request_redraw();
   if (state.notes.selected_name) {
+    if (phone) state.notes.open = false;
     md_native_action("document.open");
     if (state.sessions_enabled)
       state.session_target(<open>, String.new(state.notes.selected_location), String.new(state.notes.selected_name), NULL);
@@ -1318,14 +1336,24 @@ void MdApp.draw(MdApp state, Ui ui) {
     ui.request_redraw();
   }
   if (navigation != state.notes.open) ui.request_redraw();
-  if (replaced) state.editor.request_focus();
+  if (replaced || (opening && md_home_screen())) state.editor.request_focus();
   state.draw_file_dialog(ui);
   state.notes.draw_picker(ui);
   state.record_visit();
   if (state.file.replaced || state.result.changed) ui.request_redraw();
   if (state.file.busy() || state.example_operation || state.style_operation || state.proof.settings.op) ui.request_wakeup(0.02);
   if (state.sessions_enabled) state.schedule_checkpoint(ui, now);
-  if (state.window) state.publish_title();
+  if (state.window) {
+    state.publish_title();
+    if (md_home_screen()) {
+      bool editing = !state.notes.open && !state.file.dialog && !state.editor.dialog_open()
+        && !state.menu.presenting() && !state.session_action;
+      cui_rect paper = state.editor.viewport;
+      paper.y += state.editor.toolbar_height;
+      paper.h -= state.editor.toolbar_height + 32;
+      md_mobile_frame(ui, paper, editing, state.notes.naming);
+    }
+  }
   if (state.exit) state.exit.set_unsaved(state.exit_pending_changes());
 }
 
@@ -1346,6 +1374,8 @@ String MdApp.footer_status(MdApp state, double now) {
   if (file.dialog == <error> || file.dialog == <conflict> || file.status_kind == <error>)
     return String.new(file.status);
   if (file.status_kind == <warning>) return String.new(file.status);
+  if (md_home_screen() && file.dirty() && (!state.sessions_enabled ||
+      (state.session_needs_checkpoint() && !session_small(state.editor)))) return "Save manually";
   if (state.style_warning)
     return "Styles could not be loaded. Saving a style replaces the unreadable catalog.";
   if (state.proof.automatic && state.proof.coedit.mode == <inspect>) {
@@ -1540,7 +1570,7 @@ static void MdApp.draw_collections(MdApp state, Ui ui, bool modified, bool disab
                 ui.request_redraw();
               }
               pane.view_controls[i] = rect;
-              if (i == MD_VIEW_NOTES && hovered)
+              if (i == MD_VIEW_NOTES && (hovered || md_phone()))
                 ui.row (width: fill, height: fill, justify: end, align: center, pad_right: 4) {
                   bool unavailable = !pane.library.root || (pane.at_base() &&
                     pane.view == MD_VIEW_NOTES && pane.library.root.error);
@@ -1756,7 +1786,7 @@ static void MdApp.draw_notes(MdApp state, Ui ui) {
   state.options.file_menu = &menu;
   if (!state.editor.appearance_open) state.writing_settings = false;
   state.options.settings_section = (MdSettingsSection){writing_section, state, state.writing_settings};
-  state.options.sidebar_toggle = !state.notes.open;
+  state.options.sidebar_toggle = !state.notes.open || md_phone();
   bool disabled = state.options.disabled;
   state.options.disabled = disabled || state.session_action != 0;
   bool settings_open = state.editor.appearance_open;

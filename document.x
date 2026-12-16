@@ -33,7 +33,8 @@ MdFile MdFile.new(size_t capacity, String initial) {
   if (initial) file.text.set(initial);
   file.snapshot = md_copy(file.text.buffer);
   file.backend = Symbol.new(md_storage_backend());
-  file.directory.set(md_browser() ? "MDEdit.documents.v1" : Path.absolute("."));
+  file.directory.set(md_home_screen() ? "MDEdit.offline.documents.v1" :
+    md_browser() ? "MDEdit.documents.v1" : Path.absolute("."));
   MdFile result = file;
   file = NULL;
   return result;

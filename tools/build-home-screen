@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Build a separate Home Screen edition from the current committed editor."""
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+
+if len(sys.argv) != 3 or not os.environ.get('X2C_HOME'):
+    sys.exit('Set X2C_HOME and run tools/build-home-screen X2C_CHECKOUT NEW_WORK_DIRECTORY')
+pack = Path(sys.argv[1]).resolve() / 'tools/app-package/home-screen/package.mjs'
+work = Path(sys.argv[2]).resolve()
+if not pack.is_file() or work.exists():
+    sys.exit('Choose an x2c checkout with the Home Screen packager and a new work directory.')
+root = Path(__file__).resolve().parents[1]
+sdk = Path(os.environ['X2C_HOME']).resolve()
+src = work / 'source'
+src.mkdir(parents=True)
+archive = subprocess.check_output(['git', 'archive', 'HEAD'], cwd=root)
+subprocess.run(['tar', '-xf', '-'], cwd=src, input=archive, check=True)
+# The installed editor has always used a separate identity from the hosted viewer.
+identity = src / 'app-release.json'
+app = json.loads(identity.read_text())
+app['id'] += '.offline'
+app['homepage'] = 'https://flake.org/apps/mdedit-offline/'
+identity.write_text(json.dumps(app))
+print('Building', app['id'], app['commit'], flush=True)
+env = dict(os.environ, X2C_HOME=str(sdk), EMCC_CFLAGS='-sMEMORY64=2 -DMDEDIT_HOME_SCREEN')
+subprocess.run(['make', 'web-build'], cwd=src, env=env, check=True)
+
+public = work / 'public'
+package = runpy.run_path(str(sdk / 'bin/x2c-app-package'))
+package['public_files'](app, src / 'builds/dist/mdedit-web.zip', public)
+staged = work / 'staged'
+staged.mkdir()
+for name in ('app-icon.png', 'app-support.js', 'app-identity.js', 'md-host.js',
+             'mdedit.js', 'mdedit.wasm', 'notices.txt', 'spelling-NOTICE.txt'):
+    shutil.copyfile(public / name, staged / name)
+for name in ('index.html', 'app.js'):
+    shutil.copyfile(src / 'web/home-screen' / name, staged / name)
+manifest = json.loads((public / 'app.webmanifest').read_text())
+manifest['scope'] = './'
+manifest['background_color'] = '#f6f7fa'
+(staged / 'app.webmanifest').write_text(json.dumps(manifest))
+subprocess.run(['node', pack, staged, work / 'offline'], check=True)
