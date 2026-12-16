@@ -1789,7 +1789,7 @@ static void writing_section(Ui ui, void *data) {
   if (!state.writing_settings) {
     if (state.touch) {
       ui.menu_label("Control size");
-      ui.row (width: fill, gap: 4) {
+      ui.row (width: fill, gap: 4, pad_bottom: 6) {
         int sizes[] = {26, 30, 40};
         String labels[] = {"Small", "Default", "Large"};
         for (int i = 0; i < 3; i++) {

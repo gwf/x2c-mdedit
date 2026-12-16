@@ -1655,40 +1655,61 @@ void MdEditor.set_source_view(MdEditor e, bool source) {
 
 // ---- Drawing ----
 
-module bool md_tool(Ui ui, String icon, String name, bool on,
-  bool disabled) =>
-  ui.icon_button(icon, variant: ghost, size: sm, tooltip: name,
-                 selected: on, disabled: disabled);
+static float tool_glyph(Ui ui) => roundf(ui.theme_get().control_sm * 14 / 30);
 
-// Keep the library glyph's list strokes; only replace its bullet markers.
+static bool glyph_button(Ui ui, String icon, String name, bool on, bool disabled, bool success) {
+  bool clicked = false;
+  float side = ui.theme_get().control_sm;
+  cui_color color = ui.color_of(foreground);
+  if (success) color = ui.color_of(success);
+  else if (disabled || ui.is_disabled()) color.a = (unsigned char)(color.a * .45f);
+  ui.id (name) ui.box (dir: stack, width: side, height: side) {
+    ui.box (width: fill, height: fill, align: center, justify: center)
+      cui_icon(ui, icon, tool_glyph(ui), color);
+    clicked = ui.icon_button(" ", variant: ghost, size: sm, tooltip: name,
+      selected: on, disabled: disabled);
+  }
+  return clicked;
+}
+
+module bool md_tool(Ui ui, String icon, String name, bool on, bool disabled) {
+  if (ui.theme_get().control_sm != 30)
+    return glyph_button(ui, icon, name, on, disabled, false);
+  return ui.icon_button(icon, variant: ghost, size: sm, tooltip: name,
+                         selected: on, disabled: disabled);
+}
+
 static void md_numbered_icon(Ui ui, cui_rect r, void *data) {
-  cui_color color=*(cui_color *)data;
-  float x=r.x+(r.w-14)/2, y=r.y+(r.h-14)/2;
-  ui.push_clip((cui_rect){x+5,y,9,14});
-  ui.draw_icon(CUI_ICON_LIST,r,14,color);
+  cui_color color = *(cui_color *)data;
+  float size = tool_glyph(ui), scale = size / 14;
+  float x = r.x + (r.w - size) / 2, y = r.y + (r.h - size) / 2;
+  ui.push_clip((cui_rect){x+5*scale,y,9*scale,size});
+  ui.draw_icon(CUI_ICON_LIST,r,size,color);
   ui.pop_clip();
   const char *numbers[]={"1","2","3"};
   for(int i=0;i<3;i++)
-    ui.draw_text(CUI_FONT_MONO,5,(cui_vec2){x,y+0.5f+i*3.5f},color,numbers[i],
-      1);
+    ui.draw_text(CUI_FONT_MONO,5*scale,(cui_vec2){x,y+(.5f+i*3.5f)*scale},color,numbers[i],1);
 }
 
-static void md_bold_icon(Ui ui, cui_rect r, void *data) {
-  cui_color color=*(cui_color *)data;
-  float width=ui.measure_text(CUI_FONT_MEDIUM,14,"B",1).width;
-  cui_vec2 at={r.x+(r.w-width-0.4f)/2,r.y+6};
-  ui.draw_text(CUI_FONT_MEDIUM,14,at,color,"B",1);
-  at.x+=0.4f;
-  ui.draw_text(CUI_FONT_MEDIUM,14,at,color,"B",1);
+static void md_letter_icon(Ui ui, cui_rect r, void *data, bool bold) {
+  cui_color color = *(cui_color *)data;
+  float size = tool_glyph(ui);
+  cui_font font = bold ? CUI_FONT_MEDIUM : CUI_FONT_BODY;
+  const char *letter = bold ? "B" : "S";
+  float width = ui.measure_text(font,size,letter,1).width;
+  cui_vec2 at = {r.x+(r.w-width)/2,r.y+(r.h-size*18/14)/2};
+  ui.draw_text(font,size,at,color,letter,1);
+  if (bold) {
+    at.x += .4f;
+    ui.draw_text(font,size,at,color,letter,1);
+  } else {
+    float x = r.x+r.w/2, y = r.y+r.h/2;
+    ui.draw_line((cui_vec2){x-size*.43f,y},(cui_vec2){x+size*.43f,y},size/16,color);
+  }
 }
 
-static void md_strike_icon(Ui ui, cui_rect r, void *data) {
-  cui_color color=*(cui_color *)data;
-  float width=ui.measure_text(CUI_FONT_BODY,14,"S",1).width;
-  ui.draw_text(CUI_FONT_BODY,14,(cui_vec2){r.x+(r.w-width)/2,r.y+6},color,"S",
-    1);
-  ui.draw_line((cui_vec2){r.x+9,r.y+15},(cui_vec2){r.x+21,r.y+15},0.8f,color);
-}
+static void md_bold_icon(Ui ui, cui_rect r, void *data) { md_letter_icon(ui,r,data,true); }
+static void md_strike_icon(Ui ui, cui_rect r, void *data) { md_letter_icon(ui,r,data,false); }
 
 static bool md_painted_tool(Ui ui, String name, bool selected,
   cui_paint_fn paint_icon) {
@@ -1700,17 +1721,15 @@ static bool md_painted_tool(Ui ui, String name, bool selected,
     ui.push_disabled(true);
     ui.canvas("glyph",CUI_FILL,CUI_FILL,paint_icon,&color,sizeof color);
     ui.pop_disabled();
-    clicked=md_tool(ui," ",name,selected,false);
+    clicked=ui.icon_button(" ", variant: ghost, size: sm, tooltip: name, selected: selected);
   }
   return clicked;
 }
 
 static bool draw_copy_tool(MdEditor e, Ui ui) {
   bool recent = ui.time() < e.copied_until;
-  bool clicked = ui.button("##copy-markdown", variant: ghost, size: sm,
-    width: ui.theme_get().control_sm, icon: recent ? CUI_ICON_CHECK : CUI_ICON_COPY,
-    disabled: !e.document.source.length, tooltip: recent ? "Copied" : "Copy Markdown",
-    color: recent ? CUI_COLOR_SUCCESS : CUI_COLOR_FOREGROUND);
+  bool clicked = glyph_button(ui, recent ? CUI_ICON_CHECK : CUI_ICON_COPY,
+    recent ? "Copied" : "Copy Markdown", false, !e.document.source.length, recent);
   if (recent) ui.request_wakeup(e.copied_until - ui.time());
   if (!clicked) return false;
   clear_clipboard(e.clipboard);
@@ -1784,12 +1803,20 @@ static inline bool _draw_block_items(
     {MD_QUOTE, "Quote"}, {MD_FENCE, "Code block"}, {MD_RULE, "Divider"},
   };
   bool selected = false;
-  for (size_t i = 0; i < sizeof blocks / sizeof *blocks; i++) {
-    if (!include_lists && blocks[i].list) continue;
-    if (!ui.menu_item(blocks[i].label, checked: block == blocks[i].kind))
-      continue;
-    e.block(blocks[i].kind);
-    selected = true;
+  int columns = e.save_button ? 2 : 1;
+  ui.row (width: fill, gap: 4) {
+    for (int col = 0; col < columns; col++) {
+      ui.column (width: fill, gap: 2) {
+        int item = 0;
+        for (size_t i = 0; i < sizeof blocks / sizeof *blocks; i++) {
+          if (!include_lists && blocks[i].list) continue;
+          if (item++ / (include_lists ? 7 : 5) != col && columns > 1) continue;
+          if (!ui.menu_item(blocks[i].label, checked: block == blocks[i].kind)) continue;
+          e.block(blocks[i].kind);
+          selected = true;
+        }
+      }
+    }
   }
   return selected;
 }
@@ -1798,7 +1825,7 @@ static void draw_block_menu(MdEditor e, Ui ui, int block) {
   bool selected = false;
   e.block_menu_open = false;
   ui.menu ("Block type", icon: type, icon_only: true, variant: ghost,
-           width: 176) {
+           width: e.save_button ? 288 : 176) {
     e.block_menu_open = true;
     selected = _draw_block_items(e, ui, block, true);
   }
@@ -1868,10 +1895,17 @@ static void draw_format_menu(MdEditor e, Ui ui) {
   e.format_control = e.controls[3] = ui.last_rect();
   ui.flyout_mark();
   e.block_menu_open = false;
-  ui.popover ("format-menu", width: 288, pad: 6, gap: 2) {
+  float side = ui.theme_get().control_sm;
+  float menu_width = fminf(ui.viewport_size().x - 16, fmaxf(288, side * 8 + 50));
+  bool two_rows = menu_width < side * 8 + 50;
+  ui.popover ("format-menu", width: menu_width, pad: 6, gap: 2) {
     e.block_menu_open = true;
-    ui.row (width: fill, pad_x: 4, gap: 2, align: center, wrap: true) {
-      _draw_mark_tools(e, ui, marks, false);
+    if (two_rows) {
+      ui.row (width: fill, pad_x: 4, gap: 2, align: center)
+        _draw_mark_tools(e, ui, marks, false);
+    }
+    ui.row (width: fill, pad_x: 4, gap: 2, align: center) {
+      if (!two_rows) _draw_mark_tools(e, ui, marks, false);
       if (md_tool(ui, CUI_ICON_LINK, "Link", linked != 0, false)) {
         e.command(ui, (MdCommand){.kind = <link>});
         close_menu = true;
@@ -1974,11 +2008,8 @@ static void draw_view_tools(MdEditor e, Ui ui) {
     }
     if (e.save_enabled) e.saved_until = 0;
     bool recent = ui.time() < e.saved_until;
-    if (ui.button("##save-markdown", variant: ghost, size: sm,
-        width: ui.theme_get().control_sm, icon: recent ? CUI_ICON_CHECK : CUI_ICON_SAVE,
-        disabled: !e.save_enabled || e.disabled || e.read_only,
-        tooltip: recent ? "Saved" : "Save",
-        color: recent ? CUI_COLOR_SUCCESS : CUI_COLOR_FOREGROUND)) e.file_action = <save>;
+    if (glyph_button(ui, recent ? CUI_ICON_CHECK : CUI_ICON_SAVE, recent ? "Saved" : "Save",
+        false, !e.save_enabled || e.disabled || e.read_only, recent)) e.file_action = <save>;
     if (recent) ui.request_wakeup(e.saved_until - ui.time());
   }
   if (draw_copy_tool(e, ui)) {
