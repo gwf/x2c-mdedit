@@ -453,10 +453,10 @@ static void MdEditor.configure_frame(MdEditor e, Ui ui, String id,
   float pane_width = ui.viewport_size().x;
   if (e.rect.w > 0) pane_width = fminf(pane_width, e.rect.w);
   else if (options.width.kind == CUI_SIZE_FIXED) pane_width = fminf(pane_width, options.width.value);
-  bool narrow = pane_width < MD_TOOLBAR_NARROW_WIDTH + (e.save_button ? 54 : 0);
+  bool narrow = pane_width < toolbar_min_width(e, ui);
   if (e.narrow_toolbar != narrow) ui.request_redraw();
   e.narrow_toolbar = narrow;
-  int toolbar_height = narrow && e.find_bar.open ? 73 : 42;
+  int toolbar_height = (narrow && e.find_bar.open ? 73 : 42) + (ui.theme_get().control_sm > 30 ? 8 : 0);
   if (e.toolbar_height != toolbar_height) ui.request_redraw();
   e.toolbar_height = toolbar_height;
   if (e.appearance_open && (!e.has_toolbar || e.source_view || e.disabled)) {
@@ -647,7 +647,7 @@ bool MdEditor.find(MdEditor e, String query) {
 static void paint(Ui ui, cui_rect area, void *user) {
   MdEditor editor = *(MdEditor *)user;
   editor.rect = area;
-  if (editor.has_toolbar && editor.narrow_toolbar != (area.w < MD_TOOLBAR_NARROW_WIDTH + (editor.save_button ? 54 : 0)))
+  if (editor.has_toolbar && editor.narrow_toolbar != (area.w < toolbar_min_width(editor, ui)))
     ui.request_redraw();
   bool resized = fabsf(area.w - editor.layout.width) > 1;
   if (resized || MdEditor.layout_stale(editor)) {
@@ -1690,7 +1690,7 @@ static bool md_painted_tool(Ui ui, String name, bool selected,
   bool clicked=false;
   cui_color color=ui.color_of(foreground);
   if(ui.is_disabled()) color.a=(unsigned char)(color.a*0.45f);
-  ui.id(name) ui.box(dir:stack,width:30,height:30) {
+  ui.id(name) ui.box(dir:stack,width:ui.theme_get().control_sm,height:ui.theme_get().control_sm) {
     // The standard button sits above its decorative glyph and owns input.
     ui.push_disabled(true);
     ui.canvas("glyph",CUI_FILL,CUI_FILL,paint_icon,&color,sizeof color);
@@ -1703,7 +1703,7 @@ static bool md_painted_tool(Ui ui, String name, bool selected,
 static bool draw_copy_tool(MdEditor e, Ui ui) {
   bool recent = ui.time() < e.copied_until;
   bool clicked = ui.button("##copy-markdown", variant: ghost, size: sm,
-    width: 30, icon: recent ? CUI_ICON_CHECK : CUI_ICON_COPY,
+    width: ui.theme_get().control_sm, icon: recent ? CUI_ICON_CHECK : CUI_ICON_COPY,
     disabled: !e.document.source.length, tooltip: recent ? "Copied" : "Copy Markdown",
     color: recent ? CUI_COLOR_SUCCESS : CUI_COLOR_FOREGROUND);
   if (recent) ui.request_wakeup(e.copied_until - ui.time());
@@ -1865,7 +1865,7 @@ static void draw_format_menu(MdEditor e, Ui ui) {
   e.block_menu_open = false;
   ui.popover ("format-menu", width: 288, pad: 6, gap: 2) {
     e.block_menu_open = true;
-    ui.row (width: fill, pad_x: 4, gap: 2, align: center) {
+    ui.row (width: fill, pad_x: 4, gap: 2, align: center, wrap: true) {
       _draw_mark_tools(e, ui, marks, false);
       if (md_tool(ui, CUI_ICON_LINK, "Link", linked != 0, false)) {
         e.command(ui, (MdCommand){.kind = <link>});
@@ -1972,6 +1972,10 @@ static void draw_view_tools(MdEditor e, Ui ui) {
   draw_appearance_tool(e, ui);
 }
 
+static float toolbar_min_width(MdEditor e, Ui ui) =>
+  MD_TOOLBAR_NARROW_WIDTH + (e.save_button ? 54 : 0) +
+    15 * fmaxf(0, ui.theme_get().control_sm - 30);
+
 static void draw_toolbar(MdEditor e, Ui ui) {
   bool hidden = e.auto_hide && e.toolbar_hidden && !e.find_bar.open &&
                 !e.block_menu_open && !e.link_dialog.open && !e.appearance_open && !e.file_menu_open;
@@ -1984,15 +1988,16 @@ static void draw_toolbar(MdEditor e, Ui ui) {
       if (!hidden || e.toolbar_alpha > 0.01f) {
         bool narrow = e.narrow_toolbar;
         bool inline_find = find && !narrow;
-        ui.row (width: fill, height: find && narrow ? 36 : 41,
-                pad_left: 6, pad_right: 18, gap: 2) {
+        bool large = ui.theme_get().control_sm > 30;
+        ui.row (width: fill, height: (find && narrow ? 36 : 41) + (large ? 8 : 0),
+                pad_left: 6, pad_right: large && narrow ? 6 : 18, gap: 2) {
           draw_sidebar_tool(e, ui);
           draw_file_menu(e, ui);
           draw_history_tools(e, ui);
           draw_find_tool(e, ui);
           if (inline_find) draw_find_row(e, ui, CUI_FILL);
           else {
-            md_tool_divider(ui);
+            if (!large || !narrow) md_tool_divider(ui);
             e.format_control = (cui_rect){0};
             ui.disabled (e.disabled || e.read_only) {
               if (narrow) draw_format_menu(e, ui);
@@ -2000,7 +2005,7 @@ static void draw_toolbar(MdEditor e, Ui ui) {
             }
             ui.spacer();
           }
-          if (!narrow || !e.save_button) md_tool_divider(ui);
+          if (!narrow || (!large && !e.save_button)) md_tool_divider(ui);
           draw_view_tools(e, ui);
         }
         if (find && narrow)

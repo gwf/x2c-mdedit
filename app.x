@@ -75,6 +75,7 @@ class MdApp struct {
   double checkpoint_due, checkpoint_first;
   double save_due, save_first;
   bool touch, recovered_draft;
+  int control_size;
   // Seeding an empty library with example notes.
   FileStore example_store;
   FileOp example_operation;
@@ -93,6 +94,7 @@ void MdApp.free(MdApp state) => state.close();
 MdApp MdApp.new(String markdown) {
   auto MdApp state = xcalloc(1, sizeof *state);
   state.touch = md_touch();
+  if (state.touch) state.control_size = md_control_size(0);
   state.editor = MdEditor.new();
   state.notes = MdNotes.new();
   state.file = MdFile.new(MD_SOURCE_CAP + 1, markdown);
@@ -1136,7 +1138,7 @@ static void MdApp.draw_modified_files(MdApp state, Ui ui, bool disabled) {
         ui.box (id: "modified-row", width: fill)
         ui.item (row, selected: active) {
           md_sidebar_label(ui, label, CUI_ICON_FILE_TEXT, active,
-            hovered && !active && !row.hovered, false, tools ? 94 : 8);
+            hovered && !active && !row.hovered, false, tools ? 3 * ui.theme_get().control_sm + 4 : 8);
           pane.modified_last = rect;
           if (row.clicked) {
             if (state.notes.overlay) pane.open = false;
@@ -1299,6 +1301,12 @@ static bool MdApp.settings_requested(MdApp state, Ui ui) {
 }
 
 void MdApp.draw(MdApp state, Ui ui) {
+  if (state.touch) {
+    // Keep document metrics independent of the size of touch targets.
+    cui_theme *theme = ui.theme_get();
+    theme.control_sm = state.control_size;
+    theme.control_md = state.control_size == 40 ? 42 : state.control_size == 26 ? 32 : 36;
+  }
   state.poll();
   bool opening = state.session_phase == <ready>;
   state.install_session();
@@ -1347,7 +1355,7 @@ void MdApp.draw(MdApp state, Ui ui) {
         // Split the overlay and the dismissal strip, never the paper below.
         float width = ui.viewport_size().x;
         float available = fmaxf(1, width - 1);
-        float minimum = fminf(210, available * .8f);
+        float minimum = fminf(fmaxf(210, 5 * ui.theme_get().control_sm + 20), available * .8f);
         float strip = fminf(36, available - minimum);
         float ratio = state.notes.overlay_ratio > 0 ? state.notes.overlay_ratio :
           floorf(width * .85f) / available;
@@ -1519,8 +1527,8 @@ static void MdApp.draw_rail_sections(MdApp state, Ui ui, float toolbar_height, b
   }
   float total = ui.viewport_size().y - toolbar_height - 32;
   float available = fmaxf(2, total - 1);
-  float contents = (MD_VIEW_PIN_FOLDER + pane.visible_pin_count()) * MD_NAV_ROW_HEIGHT + 2 * MD_COLLECTION_PAD;
-  float min_picker = fminf(MD_NAV_ROW_HEIGHT + 2 * MD_COLLECTION_PAD, available / 2);
+  float contents = (MD_VIEW_PIN_FOLDER + pane.visible_pin_count()) * ui.theme_get().control_sm + 2 * MD_COLLECTION_PAD;
+  float min_picker = fminf(ui.theme_get().control_sm + 2 * MD_COLLECTION_PAD, available / 2);
   float min_body = fmaxf(fminf(96, available / 2), available - contents);
   float full = available - min_body;
 
@@ -1587,7 +1595,7 @@ static void MdApp.draw_navigation(MdApp state, Ui ui, float width) {
       max_width: width) {
     ui.column (id: "rail-toolbar", width: fill, height: height, bg: surface, gap: 0) {
       ui.disabled (disabled)
-      ui.row (width: fill, height: height > 42 ? 36 : 41, pad_left: 6, pad_right: 6, gap: 2) {
+      ui.row (width: fill, height: height > 50 ? 36 : height - 1, pad_left: 6, pad_right: 6, gap: 2) {
         md_rail_toggle(ui, pane, state.touch);
         if (md_app_tool(ui, CUI_ICON_ARROW_LEFT, "Back", false, state.visit_in_direction(-1) < 0))
           pane.action = <back>;
@@ -1698,15 +1706,15 @@ static void MdApp.draw_outline(MdApp state, Ui ui, bool disabled) {
         int first = 0, last = 0;
         ui.id (String.new(pane.pin_document_folder))
         ui.id (String.new(pane.pin_document_name)) {
-          cui_virtual_list_begin(ui, "document-outline", outline.length, MD_NAV_ROW_HEIGHT, CUI_FILL, &first, &last);
+          cui_virtual_list_begin(ui, "document-outline", outline.length, ui.theme_get().control_sm, CUI_FILL, &first, &last);
           for (int i = first; i < last; i++) {
             MdHeading entry = entries[i];
             String title = entry.length ? String.new_len(text + entry.start, entry.length) : "Untitled heading";
             ui.id (%"heading-$i")
-            ui.box (width: fill, height: CUI_PX(MD_NAV_ROW_HEIGHT),
+            ui.box (width: fill, height: CUI_PX(ui.theme_get().control_sm),
                 pad_left: MD_NAV_PAD, pad_right: MD_NAV_PAD, clip: true) {
               ui.item (row) {
-                ui.row (width: fill, height: CUI_PX(MD_NAV_ROW_HEIGHT),
+                ui.row (width: fill, height: CUI_PX(ui.theme_get().control_sm),
                     pad_left: MD_NOTES_INDENT * (1 + entry.level), pad_right: 8, align: center)
                   ui.box (id: "outline-row", width: fill)
                     ui.text(title, width: fill, nowrap: true, color: text_muted);
@@ -1804,6 +1812,20 @@ static void writing_section(Ui ui, void *data) {
   MdApp state = data;
   MdProof *p = &state.proof;
   if (!state.writing_settings) {
+    if (state.touch) {
+      ui.menu_label("Control size");
+      ui.row (width: fill, gap: 4) {
+        int sizes[] = {26, 30, 40};
+        String labels[] = {"Small", "Default", "Large"};
+        for (int i = 0; i < 3; i++) {
+          if (ui.button(labels[i], size: sm, variant: ghost, width: fill,
+              selected: state.control_size == sizes[i])) {
+            state.control_size = md_control_size(sizes[i]);
+            ui.request_redraw();
+          }
+        }
+      }
+    }
     if (!md_browser() && ui.menu_item("Auto-review this note with Ollama", icon: sparkles, checked: p.automatic)) {
       state.proof.toggle_auto(ui.time());
       ui.request_redraw();

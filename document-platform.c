@@ -29,6 +29,16 @@ void md_document_route(const char *name, const char *session) { (void)name; (voi
 #include <stdlib.h>
 EM_JS_DEPS(md_mobile, "$UTF8ToString,$stringToNewUTF8");
 
+EM_JS(int, browser_control_size, (int installed, int value), {
+    const key = installed ? 'md-edit.offline.controls.v1' : 'md-edit.controls.v1';
+    try {
+        if (value) localStorage.setItem(key, String(value));
+        else value = Number(localStorage.getItem(key));
+    } catch {}
+    return value === 26 || value === 40 ? value : 30;
+});
+int md_control_size(int value) { return browser_control_size(md_home_screen(), value); }
+
 EM_JS(bool, md_touch, (void), {
     return !!Module['mobile'] && navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
 });

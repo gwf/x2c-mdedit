@@ -456,7 +456,7 @@ void md_sidebar_label(Ui ui, String label, String icon, bool selected,
   if (hover_action) ui.box (width: fill, height: fill, bg: hover, radius: 10) { }
   cui_color text_color = muted ? ui.color_of(text_muted) : ui.color_of(foreground);
   cui_color icon_color = selected || muted ? text_color : ui.color_of(text_secondary);
-  ui.row (width: fill, height: CUI_PX(MD_NAV_ROW_HEIGHT), pad_left: MD_NAV_LABEL_PAD - 22,
+  ui.row (width: fill, height: CUI_PX(ui.theme_get().control_sm), pad_left: MD_NAV_LABEL_PAD - 22,
       pad_right: right, align: center, gap: 6) {
     cui_icon(ui, icon, 16, icon_color);
     ui.text(label, width: fill, nowrap: true, font: selected ? CUI_FONT_MEDIUM : CUI_FONT_BODY,
@@ -487,7 +487,7 @@ void MdNotes.draw_bookmark(MdNotes pane, Ui ui, const char *location, const char
   bool clicked = false;
   if (pinned) {
     cui_color color = locked ? ui.color_of(text_muted) : ui.color_of(foreground);
-    ui.box (dir: CUI_STACK, width: 30, height: 30) {
+    ui.box (dir: CUI_STACK, width: ui.theme_get().control_sm, height: ui.theme_get().control_sm) {
       ui.disabled (true) ui.canvas("bookmark-fill", CUI_FILL, CUI_FILL,
         md_paint_bookmark, &color, sizeof color);
       clicked = pane.row_tool(ui, " ", "Unpin", false, locked);
@@ -700,7 +700,7 @@ static void MdNotes.folder_row(MdNotes pane, Ui ui, MdNoteNode node, int depth) 
         if (ui.key_pressed(CUI_KEY_LEFT)) open = false;
       }
       md_sidebar_label(ui, name, node.open ? CUI_ICON_FOLDER_OPEN : CUI_ICON_FOLDER,
-        false, hovered && !row.hovered, empty, tools ? 64 : 8);
+        false, hovered && !row.hovered, empty, tools ? 2 * ui.theme_get().control_sm + 4 : 8);
       if (!pane.first_folder.w) pane.first_folder = rect;
       ui.row (width: fill, height: fill, align: center, pad_left: MD_FOLDER_ICON_X) {
         MdFolderIcon icon = {md_hovered(ui, ui.get_rect(ui.make_id("icon"))), node.open, empty};
@@ -740,7 +740,7 @@ static void MdNotes.note_row(MdNotes pane, Ui ui, MdNoteNode folder, MdNoteNode 
     ui.box (id: "note", width: fill)
     ui.item (row, selected: active) {
       md_sidebar_label(ui, dirty ? label + "  •" : label, CUI_ICON_FILE_TEXT,
-        active, hovered && !active && !row.hovered, false, tools ? 64 : 8);
+        active, hovered && !active && !row.hovered, false, tools ? 2 * ui.theme_get().control_sm + 4 : 8);
       if (!pane.first_note.w) pane.first_note = rect;
       if (row.clicked) MdNotes.select(pane, String.new(folder.path), String.new(node.name));
       if (tools)
