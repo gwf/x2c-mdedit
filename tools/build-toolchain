@@ -28,6 +28,8 @@ make -C packages/file_store X2C="$prefix/bin/x2c" bundle
 make -C packages/app_crash X2C="$prefix/bin/x2c" bundle
 "$prefix/bin/x2c" install packages/app_crash/builds/bundle/app_crash-native.tar.gz
 if [ "$#" -eq 1 ]; then
+    # Backport x2c 6fc577a until the toolchain pin includes it.
+    git apply "$tool_dir/wasm-zero-size.patch"
     make wasm-runtime
     make -C packages/x2cui X2C="$prefix/bin/x2c" builds/web/gallery.rsp
     cui=$(cd packages/x2cui && CC=emcc AR=emar python3 ../tools/deps.py path dependency-wasm.json prefix)

@@ -2,6 +2,7 @@
 // Usage: node tests/site.cjs [URL]. Without a URL, serve builds/site on loopback.
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const {setTimeout: delay} = require('node:timers/promises');
 const {spawn} = require('node:child_process');
 const {chromium} = require('playwright');
 
@@ -77,6 +78,26 @@ async function run() {
     await checkIcon(frame, root);
     const box = await frame.locator('#canvas').boundingBox();
     assert(box.width > 600 && box.height > 400, `editor canvas is ${box.width}x${box.height}`);
+
+    // A collapsed iframe must keep processing timers so it can resize again.
+    // Bound this in Node because a stuck renderer cannot run its own timeout.
+    const collapse = landing.locator('#editor').evaluate(async editor => {
+      const view = editor.contentWindow;
+      const width = view.innerWidth;
+      editor.style.width = '0px';
+      const initial = view.innerWidth;
+      await new Promise(resolve => view.setTimeout(resolve, 250));
+      const collapsed = view.innerWidth;
+      editor.style.removeProperty('width');
+      return {width, initial, collapsed, restored:view.innerWidth};
+    });
+    const sizes = await Promise.race([collapse, delay(5000, null, {ref:false})]);
+    assert(sizes, 'zero-width iframe did not respond within 5 seconds');
+    assert(sizes.width > 0);
+    assert.equal(sizes.initial, 0);
+    assert.equal(sizes.collapsed, 0);
+    assert.equal(sizes.restored, sizes.width);
+    console.log('Editor widths before, at collapse, after 250 ms and after restore', sizes);
 
     // Typed text reaches the editor and marks the note modified.
     await frame.locator('#canvas').click({position:{x:box.width * 0.6, y:box.height * 0.5}});

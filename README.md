@@ -73,7 +73,7 @@ make web
 
 For a native-only Ubuntu 24.04 build, install `build-essential clang cmake git curl python3 pkg-config libgl-dev libx11-dev libglib2.0-dev`. Run `tools/build-toolchain "$PWD/builds/toolchain" --native-only`, set `X2C_HOME` to that directory, and run `make native-dist`.
 
-The setup script builds the compiler, x2cui, FileStore, app_update, and app_crash from x2c revision `60fe1435e9e9f76e9bf1406015b780d8047c100f`. It applies `tools/file-store-move.patch` before building FileStore. The x2cui dependency manifest pins CUI at `532c9c23fcbc`. Use a new destination directory for each install. No sibling source checkout is required. If you build FileStore separately, set `FILE_STORE_PACKAGES` to the package directory that contains it.
+The setup script builds the compiler, x2cui, FileStore, app_update, and app_crash from x2c revision `60fe1435e9e9f76e9bf1406015b780d8047c100f`. It applies `tools/file-store-move.patch` before building FileStore. The x2cui dependency manifest pins CUI at `532c9c23fcbc`. Web builds apply `tools/wasm-zero-size.patch` to that manifest and its patch set so a zero-size editor yields to the browser. Rebuild older web toolchains to pick up this fix. Use a new destination directory for each install. No sibling source checkout is required. If you build FileStore separately, set `FILE_STORE_PACKAGES` to the package directory that contains it.
 
 ## Verify and package
 

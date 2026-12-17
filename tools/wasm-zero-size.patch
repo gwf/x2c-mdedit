@@ -1,0 +1,49 @@
+--- a/packages/x2cui/dependency-wasm.json
++++ b/packages/x2cui/dependency-wasm.json
+@@ -43,6 +43,10 @@
+     {
+       "path": "patches/external-present.patch",
+       "sha256": "5cf383e8f50e0e3d55602a47bd42948e50c03c9282744d11318ed4db3a282395"
++    },
++    {
++      "path": "patches/web-zero-size.patch",
++      "sha256": "b6f6afd7ea0e0309e06dd99499d5ed3364dc622f0d28556ef0e199c03c1cf4b7"
+     }
+   ],
+   "steps": [
+@@ -121,6 +125,15 @@
+     {
+       "cwd": "{source_cui}",
+       "argv": [
++        "patch",
++        "-p1",
++        "-i",
++        "{package}/patches/web-zero-size.patch"
++      ]
++    },
++    {
++      "cwd": "{source_cui}",
++      "argv": [
+         "python3",
+         "tools/amalgamate.py",
+         "{work}/amalgamation"
+--- /dev/null
++++ b/packages/x2cui/patches/web-zero-size.patch
+@@ -0,0 +1,17 @@
++--- a/src/platform/cui_app.c
+++++ b/src/platform/cui_app.c
++@@ -244,6 +244,14 @@
+++#ifdef __EMSCRIPTEN__
+++#include <emscripten/emscripten.h>
+++#endif
++ bool cui_app_frame(cui_app *app) {
++     if (app->in_frame) {
++         cui__app_render(app);
+++#ifdef __EMSCRIPTEN__
+++        const cui_draw_data *draw = cui_get_draw_data(app->ui);
+++        if (draw->width_px <= 0 || draw->height_px <= 0)
+++            emscripten_sleep(0);
+++#endif
++         if (app->screenshot_path && ++app->frames >= app->screenshot_frames) {
++             const cui_draw_data *dd = cui_get_draw_data(app->ui);
++             int w = dd->width_px, h = dd->height_px;
