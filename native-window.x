@@ -16,8 +16,10 @@ void md_run_window(MdApp state, App app) {
 static void draw(Ui ui, void *user) {
   MdApp state = user;
   NativeApp host = state.native;
-  host.notice(ui);
-  state.draw(ui);
+  ui.box (dir: stack, width: fill, height: fill) {
+    ui.column (width: fill, height: fill) state.draw(ui);
+    host.notice(ui);
+  }
   host.dialogs(ui);
 }
 
