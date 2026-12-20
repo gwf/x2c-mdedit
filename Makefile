@@ -37,10 +37,11 @@ run: native
 
 notices: $(X2C_HOME)/packages/x2cui/BUNDLE.json
 	rm -rf "$(NOTICES)"
-	mkdir -p "$(NOTICES)/app_crash" "$(NOTICES)/x2c" "$(NOTICES)/x2cui" "$(NOTICES)/file_store" "$(NOTICES)/app_update" "$(NOTICES)/fonts"
+	mkdir -p "$(NOTICES)/app_native" "$(NOTICES)/app_crash" "$(NOTICES)/x2c" "$(NOTICES)/x2cui" "$(NOTICES)/file_store" "$(NOTICES)/app_update" "$(NOTICES)/fonts"
 	cp -p spelling/NOTICE "$(NOTICES)/spelling.txt"
 	cp -p "$(X2C_HOME)/licenses/"* "$(NOTICES)/x2c/"
 	cp -p "$(X2C_HOME)/packages/x2cui/LICENSES/"* "$(NOTICES)/x2cui/"
+	cp -p "$(X2C_HOME)/packages/app_native/LICENSE" "$(NOTICES)/app_native/"
 	cp -p "$(X2C_HOME)/packages/app_crash/LICENSE" "$(NOTICES)/app_crash/"
 	cp -p "$(X2C_HOME)/packages/app_update/LICENSE" "$(NOTICES)/app_update/"
 	cp -p "$(X2C_HOME)/packages/file_store/LICENSE" "$(NOTICES)/file_store/"

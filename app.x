@@ -56,8 +56,7 @@ class MdApp struct {
   MdFile file;
   App window;
   AppMenu menu;
-  struct AppCrashNotice *crash_notice;
-  struct AppUpdateDialog *updates; // Borrowed while running a native window.
+  void *native; // Borrowed NativeApp while running a native window.
   AppExit exit;
   uint64_t exit_id;
   char *published_title;
