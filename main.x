@@ -70,6 +70,7 @@ static int run(int argc, char **argv) {
       MD_EXAMPLE_FOLDER_COUNT, !filename && !resume);
   state.open_welcome = welcome && !filename;
   state.start_sessions(filename, session);
+  state.resume_focus = resume;
   state.load_styles(String.new(APP_ID));
   cui_vec2 minimum = md_window_minimum();
   App app = auto App.open(title: APP_NAME, app_id: APP_ID, width: 1040, height: 820,

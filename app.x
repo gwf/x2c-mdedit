@@ -59,6 +59,7 @@ class MdApp struct {
   void *native; // Borrowed NativeApp while running a native window.
   AppExit exit;
   uint64_t exit_id;
+  bool resume_focus;
   Symbol restart; // <pending>, <accept> or <cancel> for an update quit.
   char *published_title;
   char published_session[33];
@@ -1419,7 +1420,12 @@ void MdApp.draw(MdApp state, Ui ui) {
     ui.request_redraw();
   }
   if (navigation != state.notes.open) ui.request_redraw();
-  if (replaced || (opening && md_home_screen())) state.editor.request_focus();
+  // The resumed editor gets its paper focus ID during the first layout.
+  if (replaced || (opening && md_home_screen()) || (state.resume_focus && !state.session_phase &&
+      !state.session_action && !state.file.busy())) {
+    state.editor.request_focus();
+    state.resume_focus = false;
+  }
   cui_rect file_field = state.draw_file_dialog(ui);
   state.notes.draw_picker(ui);
   state.record_visit();

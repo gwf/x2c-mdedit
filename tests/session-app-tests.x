@@ -584,8 +584,11 @@ static void restart_draft(MdApp app, Offscreen screen) {
   if (!app.active_session) return;
   auto MdApp resumed = MdApp.new(NULL);
   resumed.start_sessions(NULL, app.active_session.id);
+  resumed.resume_focus = true;
   auto Offscreen next = Offscreen.open(840, 620);
   settle(resumed, next);
+  frame(resumed, next);
+  expect(next.ui().component_has_input(resumed.editor.focus_id), "resumed paper receives typing");
   expect(resumed.active_session && !strcmp(resumed.active_session.id, app.active_session.id) &&
     resumed.file.dirty() && !strcmp(resumed.file.text.buffer, "Untitled draft"),
     "restart resumes the requested draft");
