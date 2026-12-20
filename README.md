@@ -20,7 +20,7 @@ The file underneath always stays plain Markdown. The app adds a sidebar for note
 - **Linux.** On Ubuntu 24.04 x86-64, run `sudo apt install ./mdedit-linux-amd64.deb` to install the app and its dependencies. Start **MDEdit** from the app menu or run `mdedit` in a terminal. The app uses X11 and can run under XWayland. On Linux, closing the window does not yet ask about unsaved changes, so save with Ctrl-S first.
 - **Browser.** To run the web package locally, unzip `mdedit-web.zip` and run `python3 serve.py --open` in the extracted directory.
 
-On macOS or Ubuntu, choose **MDEdit → Check for Updates…**. If a release is available, choose **Install Update**. On Ubuntu, approve the package manager's authorization prompt. After installation, quit and reopen MDEdit to use the new release. In the browser, reload the hosted editor.
+On macOS or Ubuntu, choose **MDEdit → Check for Updates…**, then **Update and Restart**. On Ubuntu, approve the package manager's authorization prompt. MDEdit follows its normal quit procedure and reopens the active editing session. Canceling quit leaves the update installed. Choose **Check for Updates…** again to restart. In the browser, reload the hosted editor.
 
 After a native crash, the next launch can show **View Report**. You can
 inspect the diagnostic, copy it, and open this repository's Issues page.
@@ -73,7 +73,7 @@ make web
 
 For a native-only Ubuntu 24.04 build, install `build-essential clang cmake git curl python3 pkg-config libgl-dev libx11-dev libglib2.0-dev`. Run `tools/build-toolchain "$PWD/builds/toolchain" --native-only`, set `X2C_HOME` to that directory, and run `make native-dist`.
 
-The setup script builds x2c, x2cui, app_update, file_store, app_crash and app_native from x2c revision `e6f6ac3894e18b6500bc52f2d07624bbf4905459`. It applies `tools/file-store-move.patch` before building FileStore. Set `X2C_REPOSITORY` to an absolute path to build from a local Git repository containing that revision. Use a new destination directory for each install. No sibling source checkout is required. If you build FileStore separately, set `FILE_STORE_PACKAGES` to the package directory that contains it.
+The setup script builds x2c, x2cui, app_update, file_store, app_crash and app_native from x2c revision `9bf23f928bf9c76ba64503d1323023ee6ee89f5c`. It applies `tools/file-store-move.patch` before building FileStore. Set `X2C_REPOSITORY` to an absolute path to build from a local Git repository containing that revision. Use a new destination directory for each install. No sibling source checkout is required. If you build FileStore separately, set `FILE_STORE_PACKAGES` to the package directory that contains it.
 
 MDEdit marks `--check`, `--window-check`, `--shot` and `CUI_SCREENSHOT` as automated runs. For other native automation, set `X2C_APP_TEST=1` only on the test process. This keeps test crashes out of the normal crash notice.
 
