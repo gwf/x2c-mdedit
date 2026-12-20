@@ -59,6 +59,7 @@ class MdApp struct {
   void *native; // Borrowed NativeApp while running a native window.
   AppExit exit;
   uint64_t exit_id;
+  Symbol restart; // <pending>, <accept> or <cancel> for an update quit.
   char *published_title;
   char published_session[33];
   bool sessions_enabled, close_note, checkpoint_failed, checkpointing_save, checkpoint_forked;
@@ -140,10 +141,26 @@ void MdApp.close(MdApp state) {
 }
 
 void MdApp.detach_exit(MdApp state) {
+  if (state.restart == <pending>) state.restart = <cancel>;
   state.exit = state.exit.close();
   state.exit_id = 0;
   state.queued_exit = 0;
   if (state.session_action == <exit>) state.session_action = 0;
+}
+
+void MdApp.request_restart(MdApp state, Ui ui) {
+  state.restart = <pending>;
+  if (state.exit) state.exit.request(<quit>);
+  else {
+    // Linux has no AppExit attachment. Use the same document decision.
+    state.queued_exit = <quit>;
+    ui.request_redraw();
+  }
+}
+
+static void MdApp.answer_exit(MdApp state, Symbol response) {
+  if (state.exit && !state.exit.respond(state.exit_id, response)) return;
+  if (state.restart == <pending>) state.restart = response;
 }
 
 void MdApp.refresh_exit(MdApp state) {
@@ -172,6 +189,7 @@ void MdApp.run(MdApp state, App app, AppMenu menu, void (*draw)(Ui, void *),
 }
 
 bool MdApp.frame(MdApp state) {
+  if (state.restart == <accept>) return false;
   if (!md_macos()) return state.menu.frame();
   state.refresh_exit();
   try {
@@ -599,9 +617,9 @@ void MdApp.poll(MdApp state) {
     } else state.session_target(<remove>, NULL, NULL, NULL);
   }
   if (modal && !state.file.dialog) state.editor.restore_focus();
-  if (!state.exit) return;
+  if (!state.exit && state.restart != <pending>) return;
   AppExitRequest request;
-  if (state.exit.pending(&request) && request.id != state.exit_id) {
+  if (state.exit && state.exit.pending(&request) && request.id != state.exit_id) {
     state.exit_id = request.id;
     if (state.sessions_enabled) state.queued_exit = request.kind;
     else state.file.command(request.kind);
@@ -612,14 +630,14 @@ void MdApp.poll(MdApp state) {
     Symbol kind = state.queued_exit;
     state.queued_exit = 0;
     if (!state.sessions_enabled) state.file.command(kind);
-    else if (state.file.dialog) state.exit.respond(state.exit_id, <cancel>);
+    else if (state.file.dialog) state.answer_exit(<cancel>);
     else state.session_target(<exit>, NULL, NULL, NULL);
   }
   if (state.file.exit_response) {
-    state.exit.respond(state.exit_id, state.file.exit_response);
+    state.answer_exit(state.file.exit_response);
     state.file.exit_response = 0;
   }
-  state.exit.set_unsaved(state.exit_pending_changes());
+  if (state.exit) state.exit.set_unsaved(state.exit_pending_changes());
 }
 
 void MdApp.start_sessions(MdApp state, const char *filename, const char *session) {
@@ -713,8 +731,8 @@ static void MdApp.session_error(MdApp state, const char *message) {
   state.staged_editor.close(); state.staged_editor = NULL;
   state.session_phase = 0;
   state.target_session = NULL;
-  if (state.session_action == <exit> && state.exit)
-    state.exit.respond(state.exit_id, <cancel>);
+  if (state.session_action == <exit>)
+    state.answer_exit(<cancel>);
   bool switching = state.session_action != 0;
   state.session_action = 0;
   state.checkpoint_failed = true;
@@ -873,7 +891,7 @@ static void MdApp.begin_session_action(MdApp state) {
   }
   if (action == <exit>) {
     state.session_action = 0;
-    if (state.exit) state.exit.respond(state.exit_id, <accept>);
+    state.answer_exit(<accept>);
   } else MdApp.stage_target(state);
 }
 
@@ -900,7 +918,10 @@ static void MdApp.finish_catalog(MdApp state, int status) {
       state.session_target(<open>, NULL, NULL, slot);
       break;
     }
+    // An explicit desktop resume must never select an unrelated dirty draft.
+    bool resume = !md_browser() && !state.startup_file;
     free(state.startup_session); state.startup_session = NULL;
+    if (resume) return;
     if (state.session_action) {
       free(state.startup_file); state.startup_file = NULL;
       return;

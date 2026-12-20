@@ -10,8 +10,14 @@ import "x2cui" with App;
 void md_mark_test(bool fixture);
 int md_native_check(MdApp state);
 void md_run_window(MdApp state, App app);
+int md_relaunch(void);
 
 int main(int argc, char **argv) {
+  int result = run(argc, argv);
+  return result ? result : md_relaunch();
+}
+
+static int run(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "--version")) {
     printf("%s %s\n", APP_NAME, APP_VERSION);
     return 0;
@@ -25,6 +31,11 @@ int main(int argc, char **argv) {
     !(argc == 3 && !strcmp(argv[1], "--file"));
   if (welcome) argc--;
   const char *session = NULL;
+  bool resume = !md_browser() && argc == 2 && !strncmp(argv[1], "--resume=", 9);
+  if (resume) {
+    session = argv[1] + 9;
+    argc--;
+  }
   if (md_browser() && argc >= 3 && !strcmp(argv[argc - 2], "--session")) {
     session = argv[argc - 1];
     argc -= 2;
@@ -56,7 +67,7 @@ int main(int argc, char **argv) {
   if (folder) state.file.directory.set(folder);
   if (md_browser() || folder)
     state.seed_examples(md_examples, MD_EXAMPLE_COUNT, md_example_folders,
-      MD_EXAMPLE_FOLDER_COUNT, !filename);
+      MD_EXAMPLE_FOLDER_COUNT, !filename && !resume);
   state.open_welcome = welcome && !filename;
   state.start_sessions(filename, session);
   state.load_styles(String.new(APP_ID));

@@ -570,11 +570,35 @@ static void recover_intent(MdApp app, FileStore store) {
   expect(!strcmp(copy.result().bytes, "submitted draft B\n"), "the actual Save As wrote only the submitted text");
 }
 
+// Exercise the native path without a window delegate or an installed update.
+static void restart_draft(MdApp app, Offscreen screen) {
+  app.file.dialog = <error>;
+  app.request_restart(screen.ui());
+  frame(app, screen);
+  expect(app.restart == <cancel> && app.file.dirty(), "a blocked quit cancels restart");
+  app.file.cancel();
+  app.editor.select(1, 4);
+  app.request_restart(screen.ui());
+  settle(app, screen);
+  expect(app.restart == <accept>, "restart waits for the new draft checkpoint");
+  if (!app.active_session) return;
+  auto MdApp resumed = MdApp.new(NULL);
+  resumed.start_sessions(NULL, app.active_session.id);
+  auto Offscreen next = Offscreen.open(840, 620);
+  settle(resumed, next);
+  expect(resumed.active_session && !strcmp(resumed.active_session.id, app.active_session.id) &&
+    resumed.file.dirty() && !strcmp(resumed.file.text.buffer, "Untitled draft"),
+    "restart resumes the requested draft");
+  expect(resumed.editor.document.anchor == 1 && resumed.editor.document.cursor == 4,
+    "restart restores the selection");
+}
+
 static void untitled(MdApp app, Offscreen screen, String folder) {
   app.command(<new>);
   settle(app, screen);
   expect(!app.file.name && !app.file.text.buffer[0], "New starts a separate blank session");
   edit(app, screen, "Untitled draft", 0);
+  if (!md_browser()) restart_draft(app, screen);
   app.proof.toggle_auto(screen.ui().time() + 3600);
   expect(app.proof.automatic == !md_browser(), "only native notes allow automatic review");
   app.session_target(<open>, folder, "B.md", NULL);

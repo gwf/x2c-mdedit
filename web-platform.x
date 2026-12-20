@@ -2,6 +2,8 @@ import "x2cui" with AppMenu;
 #include "app.x"
 #include "app-identity.h"
 
+int md_relaunch(void) => 0;
+
 void md_mark_test(bool fixture) { (void)fixture; }
 
 void md_run_window(MdApp state, App app) {
