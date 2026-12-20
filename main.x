@@ -7,6 +7,7 @@ import "x2cui" with App;
 #include "source-view-tests.x"
 #include "sample-text.h"
 #include "examples-text.h"
+void md_mark_test(bool fixture);
 int md_native_check(MdApp state);
 void md_run_window(MdApp state, App app);
 
@@ -29,12 +30,14 @@ int main(int argc, char **argv) {
     argc -= 2;
   }
   const char *option = argc == 2 ? argv[1] : "";
+  bool shot = argc == 3 && !strcmp(argv[1], "--shot");
+  bool fixture = !strcmp(option, "--window-check") || shot;
+  md_mark_test(fixture || !strcmp(option, "--check"));
   if (!strcmp(option, "--check"))
     return md_model_check() || md_source_model_check() ||
       md_component_check() || md_source_view_check() || md_style_config_check();
 
   bool explicit_file = argc == 3 && !strcmp(argv[1], "--file");
-  bool shot = argc == 3 && !strcmp(argv[1], "--shot");
   const char *filename = explicit_file ? argv[2]
     : argc == 2 && argv[1][0] != '-' ? argv[1] : NULL;
   if ((argc > 1 && !filename && !shot && strcmp(option, "--window-check")) ||
@@ -42,7 +45,6 @@ int main(int argc, char **argv) {
     fputs("Usage: mdedit [file.md | --file file.md | --welcome | --check | --window-check | --shot image.png]\n", stderr);
     return !strcmp(option, "--help") ? 0 : 2;
   }
-  bool fixture = !strcmp(option, "--window-check") || shot;
   MdApp state = auto MdApp.new(fixture ? md_sample_text : NULL);
   if (!strcmp(option, "--window-check")) return md_native_check(state);
   if (shot)

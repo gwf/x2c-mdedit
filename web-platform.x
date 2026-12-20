@@ -2,6 +2,8 @@ import "x2cui" with AppMenu;
 #include "app.x"
 #include "app-identity.h"
 
+void md_mark_test(bool fixture) { (void)fixture; }
+
 void md_run_window(MdApp state, App app) {
   auto AppMenu menu = AppMenu.open(app, String.new(APP_NAME), String.new(APP_VERSION), true);
   state.run(app, menu, draw, route);

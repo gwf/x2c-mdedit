@@ -1,7 +1,10 @@
 import "x2cui" with AppMenu;
 #include "app.x"
 #include "app-about.h"
+import "app_crash" with AppCrash;
 import "app_native" with NativeApp;
+
+void md_mark_test(bool fixture) { AppCrash.mark_test(fixture); }
 
 void md_run_window(MdApp state, App app) {
   auto NativeApp host = $native_app(app, true);
