@@ -113,7 +113,7 @@ dist: native-dist web-dist
 native-dist: native
 ifeq ($(shell uname -s),Linux)
 	$(PACKAGE) symbols builds/private/mdedit-linux-symbols.zip builds/mdedit
-	$(PACKAGE) deb builds/mdedit "$(NOTICES)" "builds/dist/mdedit-linux-$(shell dpkg --print-architecture).deb"
+	$(PACKAGE) deb --native-app builds/mdedit "$(NOTICES)" "builds/dist/mdedit-linux-$(shell dpkg --print-architecture).deb"
 else
 	$(PACKAGE) symbols builds/private/mdedit-macos-symbols.zip builds/mdedit builds/mdedit.dSYM
 	$(PACKAGE) mac-zip builds/MDEdit.app "builds/dist/mdedit-macos-$(shell uname -m).zip"

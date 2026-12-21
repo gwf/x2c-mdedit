@@ -22,7 +22,8 @@ archive = subprocess.check_output(['git', 'archive', 'HEAD'], cwd=root)
 subprocess.run(['tar', '-xf', '-'], cwd=src, input=archive, check=True)
 # The installed editor has always used a separate identity from the hosted viewer.
 identity = src / 'app-release.json'
-app = json.loads(identity.read_text())
+package = runpy.run_path(str(sdk / 'bin/x2c-app-package'))
+app = package['metadata'](src)
 app['id'] += '.offline'
 app['homepage'] = 'https://flake.org/apps/mdedit-offline/'
 identity.write_text(json.dumps(app))
@@ -31,7 +32,6 @@ env = dict(os.environ, X2C_HOME=str(sdk), EMCC_CFLAGS='-sMEMORY64=2 -DMDEDIT_HOM
 subprocess.run(['make', 'web-build'], cwd=src, env=env, check=True)
 
 public = work / 'public'
-package = runpy.run_path(str(sdk / 'bin/x2c-app-package'))
 package['public_files'](app, src / 'builds/dist/mdedit-web.zip', public)
 staged = work / 'staged'
 staged.mkdir()

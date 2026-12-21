@@ -73,7 +73,7 @@ make web
 
 For a native-only Ubuntu 24.04 build, install `build-essential clang cmake git curl python3 pkg-config libgl-dev libx11-dev libglib2.0-dev`. Run `tools/build-toolchain "$PWD/builds/toolchain" --native-only`, set `X2C_HOME` to that directory, and run `make native-dist`.
 
-The setup script builds x2c, x2cui, app_update, file_store, app_crash and app_native from x2c revision `9bf23f928bf9c76ba64503d1323023ee6ee89f5c`. It applies `tools/file-store-move.patch` before building FileStore. Set `X2C_REPOSITORY` to an absolute path to build from a local Git repository containing that revision. Use a new destination directory for each install. No sibling source checkout is required. If you build FileStore separately, set `FILE_STORE_PACKAGES` to the package directory that contains it.
+The setup script builds x2c, x2cui, app_update, file_store, app_crash and app_native from x2c revision `8cb79d69f42cb08df92977762a4ef08a20e0f121`. It applies `tools/file-store-move.patch` before building FileStore. Set `X2C_REPOSITORY` to an absolute path to build from a local Git repository containing that revision. Use a new destination directory for each install. No sibling source checkout is required. If you build FileStore separately, set `FILE_STORE_PACKAGES` to the package directory that contains it.
 
 MDEdit marks `--check`, `--window-check`, `--shot` and `CUI_SCREENSHOT` as automated runs. For other native automation, set `X2C_APP_TEST=1` only on the test process. This keeps test crashes out of the normal crash notice.
 
@@ -94,6 +94,10 @@ make dist
 The single 1024 × 1024 PNG in [art/icon.png](art/icon.png) supplies the application icon. The `icon` field in `app-release.json` selects it for `x2c-app-package`. The tool creates the macOS icon, installs the Linux icon under `org.flake.mdedit`, and writes `app-icon.png` and `app.webmanifest` into the web ZIP. The preview build copies both files from the ZIP after packaging.
 
 ### Publish the hosted editor
+
+The packager derives the slug and both standard download names. Keep
+`.git-archive-id` with the source when exporting a release. The Debian
+target selects the standard app_native dependencies with `--native-app`.
 
 The application identity and packaging metadata live in `app-release.json`. Use the toolchain built by `tools/build-toolchain`. Set `X2C_HOME` to that installation. Build `make native-dist` from the release tag on both platforms. Gather both packages in one directory. Run `"$X2C_HOME/bin/x2c-app-package" stage <release-tag> /path/to/gwf.github.io --downloads <package-directory>` to stage the editor under `apps/mdedit/` and the native packages under `downloads/mdedit/`. Review and publish both directories together. After GitHub Pages deploys, run `node tests/site.cjs https://flake.org/apps/mdedit/` to verify the public editor.
 
